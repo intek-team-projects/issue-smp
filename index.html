@@ -33,6 +33,7 @@
     <button type="button" class="sb-icon" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
     </button>
+    <button type="button" class="prof-ini rail-prof" id="railProf" data-rail="settings" title="설정" aria-label="사용자 설정"></button>
   </nav>
 
   <div class="sb-full">
@@ -72,6 +73,14 @@
         <ul class="sb-list" id="qhList" aria-label="질문 히스토리"></ul>
       </section>
     </div>
+
+    <div class="sb-profile">
+      <span class="prof-ini" id="profIni" aria-hidden="true"></span>
+      <span class="prof-name" id="profName"></span>
+      <button type="button" class="sb-icon" id="profSettings" title="설정" aria-label="사용자 설정">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
   </div>
 </aside>
 <div id="sbScrim" class="sb-scrim" hidden></div>
@@ -82,6 +91,14 @@
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
     <div class="conv-title" id="convTitle"></div>
+    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="대화 화면" hidden>
+      <button type="button" role="tab" data-mode="result" aria-selected="false">조치결과</button>
+      <button type="button" role="tab" data-mode="ask" aria-selected="false">물어보기</button>
+    </div>
+    <button type="button" id="noteBtn" class="icon-btn note-btn" aria-controls="notePanel" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5H6z M14.5 3.5V7.5h4M9 12h6M9 15.5h6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+      <span>NOTE</span><i class="note-dot" id="noteDot" hidden></i>
+    </button>
   </header>
 
   <main id="main">
@@ -91,6 +108,25 @@
         건수·추이·원인을 정확히 집계해 근거 이슈 ID와 함께 답합니다.</p>
       <div id="suggest" class="suggest" role="list"></div>
     </section>
+
+    <!-- 히스토리 항목을 열면 먼저 보이는 선택 화면 -->
+    <section id="chooser" class="chooser" hidden>
+      <p class="chooser-kicker">질문 히스토리</p>
+      <h1 id="chooserTitle"></h1>
+      <p class="chooser-sub" id="chooserSub"></p>
+      <div class="chooser-btns">
+        <button type="button" class="choice" data-mode="result">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          <strong>조치결과</strong><span>반영한 NOTE와 근거 이슈·사용한 수신 정보를 봅니다</span>
+        </button>
+        <button type="button" class="choice" data-mode="ask">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
+          <strong>물어보기</strong><span>지난 질문·답변을 보고 이어서 질문합니다</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="resultView" class="result-view" hidden></section>
 
     <section id="thread" class="thread" aria-live="polite"></section>
   </main>
@@ -107,6 +143,59 @@
     <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
   </footer>
 </div>
+
+<!-- NOTE 패널: 대화 1건당 NOTE 1개 — 조치결과·물어보기가 같은 NOTE 를 쓴다 -->
+<aside id="notePanel" class="np" aria-label="NOTE" hidden>
+  <div class="np-head">
+    <span class="np-title">NOTE</span>
+    <span class="np-ver" id="npVer"></span>
+    <button type="button" class="sb-icon np-close" id="npClose" aria-label="NOTE 닫기" title="닫기">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <label for="npText" class="sr-only">NOTE 내용</label>
+  <textarea id="npText" maxlength="10000" placeholder="이 현상에 대해 현장에서 한 조치, 확인한 내용, 대응 대책을 적어 주세요.&#10;&#10;NNOTE 수신 항목이나 답변 문장을 여기로 끌어 놓아 인용할 수 있습니다.&#10;토큰·비밀번호·고객 개인정보는 적지 마세요."></textarea>
+  <div class="np-meta" id="npMeta"></div>
+  <details class="np-hist" id="npHist" hidden><summary>반영 이력</summary><ol id="npHistList"></ol></details>
+  <div class="np-foot">
+    <span class="np-st" id="npSt" role="status"></span>
+    <button type="button" class="btn" id="npSave">임시저장</button>
+    <button type="button" class="btn primary" id="npCommit">반영</button>
+  </div>
+</aside>
+<div id="npScrim" class="np-scrim" hidden></div>
+
+<!-- 반영 확인 -->
+<dialog id="commitDlg" class="dlg dlg-sm" aria-labelledby="commitTitle">
+  <form method="dialog" id="commitForm">
+    <div class="dlg-head"><h2 id="commitTitle">NOTE를 반영할까요?</h2></div>
+    <p class="dlg-text" id="commitText"></p>
+    <div class="dlg-field">
+      <label for="commitBy">반영자</label>
+      <input id="commitBy" maxlength="40" required autocomplete="name">
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary" value="ok">반영</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 사용자 설정 -->
+<dialog id="setDlg" class="dlg dlg-sm" aria-labelledby="setTitle">
+  <form method="dialog" id="setForm">
+    <div class="dlg-head"><h2 id="setTitle">사용자 설정</h2></div>
+    <div class="dlg-field">
+      <label for="setName">이름</label>
+      <input id="setName" maxlength="40" autocomplete="name" placeholder="예: 홍길동">
+      <p class="dlg-help">NOTE 반영자 이름으로 쓰입니다. 이 브라우저에만 저장됩니다.</p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary" value="ok">저장</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- NNOTE 수신 원문 팝업 -->
 <dialog id="nnDlg" class="dlg" aria-labelledby="nnDlgTitle">

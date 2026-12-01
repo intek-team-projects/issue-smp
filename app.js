@@ -126,17 +126,29 @@ function loadConvs() {
     writeJSON(STORE_CONV, list);
     try { localStorage.removeItem(STORE_OLD); } catch { /* 무시 */ }
   }
-  return list.filter((c) => c && c.id && Array.isArray(c.turns));
+  list = list.filter((c) => c && c.id && Array.isArray(c.turns));
+  // 예전 '답변별 조치 노트' 초안은 대화 NOTE(대화당 1개) 초안으로 합친다
+  list.forEach((c) => {
+    if (c.note) return;
+    const old = c.turns.filter((t) => t.note && t.note.action);
+    if (!old.length) return;
+    c.note = { content: old.map((t) => `[현상] ${t.note.symptom}\n[조치일] ${t.note.action_date} · [결과] ${t.note.result}\n${t.note.action}`).join("\n\n"),
+               status: "draft", saved_at: Math.max(...old.map((t) => t.note.saved_at || 0)) || Date.now(), version: 0, history: [] };
+    old.forEach((t) => { delete t.note; });
+  });
+  return list;
 }
 let convs = loadConvs();
 function saveConvs() {
   convs.sort((a, b) => b.updated_at - a.updated_at);
   writeJSON(STORE_CONV, convs.slice(0, MAX_CONVS).map((c) => ({
     id: c.id, title: c.title, created_at: c.created_at, updated_at: c.updated_at, unseen: !!c.unseen, turns: c.turns.slice(-MAX_TURNS),
+    note: c.note || null,
   })));
 }
 const getConv = (id) => convs.find((c) => c.id === id);
 let cur = null;                // 메인에 열린 대화 ID
+let mode = null;               // 대화 화면: null(조치결과·물어보기 선택) · "result"(조치결과) · "ask"(물어보기)
 const jobs = new Map();        // 대화 ID → 진행 중인 답변 {q, t0, controller} — 다른 대화로 옮겨도 계속된다
 const fails = new Map();       // 대화 ID → 마지막 실패·중지 {q, msg, stopped} (화면에만)
 const curBusy = () => !!(cur && jobs.has(cur));
@@ -211,7 +223,6 @@ function toolSummary(tools) {
   return Object.entries(c).map(([n, k]) => `${n} ${k}회`).join(" · ");
 }
 
-function showConversation(on) { welcome.hidden = on; }
 
 function addUser(text) {
   const row = document.createElement("div");
@@ -263,7 +274,6 @@ function showAnswer(body, conv, turn, scroll = true) {
   };
   meta.querySelectorAll(".rate").forEach((b) => { b.onclick = () => rate(body, conv, turn, b.dataset.r); });
   if (turn.rating) meta.querySelector(`.rate[data-r="${turn.rating}"]`).classList.add("on");
-  body.appendChild(noteBox(conv, turn));
   if (followups.length) {
     const box = document.createElement("div");
     box.className = "followups";
@@ -282,106 +292,8 @@ function showAnswer(body, conv, turn, scroll = true) {
   if (scroll) body.closest(".turn-bot").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-/* ───────── 조치 노트 — 현장 조치 내용을 이 현상의 대책으로 벡터 DB 에 반영 ───────── */
-// 벡터 DB 쓰기는 서버(POST /notes)가 맡는다 — 이 공개 화면에는 DB 주소·키가 없다(docs/notes-api.md)
-const NOTE_RESULTS = ["해결", "임시 조치", "미해결"];
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const issueIds = (s) => [...new Set(s.match(/ISS-\d{3,5}/g) || [])];
-const symptomOf = (qText) => qText.replace(/^\[NNOTE[^\]]*\]\s*/gm, "").replace(/\s+/g, " ").trim().slice(0, 300);
-function noteStatus(n) {
-  if (!n) return "";
-  if (n.submitted_at && n.submitted_at >= (n.saved_at || 0)) return `반영됨 · ${fmtTime(n.submitted_at)}`;
-  if (n.saved_at) return `임시 저장 · ${fmtTime(n.saved_at)}`;
-  return "";
-}
-let noteSeq = 0;
-function noteBox(conv, turn) {
-  const k = `nt${++noteSeq}`;
-  const box = document.createElement("div");
-  box.className = "note";
-  box.innerHTML = `
-    <button type="button" class="note-toggle" aria-expanded="false" aria-controls="${k}">${ICON.pen}<span>조치 노트</span><span class="note-st"></span></button>
-    <form class="note-form" id="${k}" hidden>
-      <div class="note-row"><label for="${k}s">현상</label><input id="${k}s" name="symptom" maxlength="300" required></div>
-      <div class="note-grid">
-        <div class="note-row"><label for="${k}d">조치일</label><input id="${k}d" name="date" type="date" required></div>
-        <div class="note-row"><span class="note-lbl" id="${k}r">결과</span>
-          <div class="fb-cats" role="radiogroup" aria-labelledby="${k}r">${NOTE_RESULTS.map((r) =>
-            `<button type="button" class="fb-cat" role="radio" aria-checked="false" data-v="${r}">${r}</button>`).join("")}</div></div>
-      </div>
-      <div class="note-row"><label for="${k}a">조치 내용</label>
-        <textarea id="${k}a" name="action" rows="4" maxlength="2000" placeholder="현장에서 실제로 한 조치를 적어 주세요 (예: 카메라 2번 케이블 교체, grab timeout 500→800ms 변경 후 4시간 재발 없음)"></textarea></div>
-      <div class="note-ids"></div>
-      <p class="note-warn">토큰·비밀번호·고객 개인정보는 적지 마세요. 반영하면 이 현상의 대응 대책으로 검색 DB에 등록되어 다음 답변의 근거로 쓰입니다.</p>
-      <div class="note-actions">
-        <span class="note-msg" role="status"></span>
-        <button type="button" class="btn" data-act="save">임시 저장</button>
-        <button type="submit" class="btn primary">반영</button>
-      </div>
-    </form>`;
-  const toggle = box.querySelector(".note-toggle"), form = box.querySelector("form"), st = box.querySelector(".note-st");
-  const msg = box.querySelector(".note-msg"), f = form.elements;
-  const n = turn.note || {};
-  let result = n.result || "해결";
-  f.symptom.value = n.symptom ?? symptomOf(turn.q);
-  f.date.value = n.action_date || todayStr();
-  f.action.value = n.action || "";
-  const ids = issueIds(turn.a);
-  box.querySelector(".note-ids").innerHTML = ids.length ? `근거 이슈 <span>${ids.map(esc).join(", ")}</span>` : "";
-  const setResult = (v) => { result = v; form.querySelectorAll(".fb-cat").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v))); };
-  setResult(result);
-  form.querySelectorAll(".fb-cat").forEach((b) => { b.onclick = () => setResult(b.dataset.v); });
-  const showSt = () => { st.textContent = noteStatus(turn.note); };
-  showSt();
-  toggle.onclick = () => {
-    const open = form.hidden;
-    form.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    if (open) f.action.focus();
-  };
-  const collect = () => ({
-    id: turn.note?.id || newId(), symptom: f.symptom.value.trim(), action_date: f.date.value, result, action: f.action.value.trim(),
-    saved_at: Date.now(), submitted_at: turn.note?.submitted_at || null,
-  });
-  const saveDraft = () => { turn.note = collect(); saveConvs(); showSt(); };
-  form.querySelector('[data-act="save"]').onclick = () => { saveDraft(); msg.textContent = "임시 저장했습니다"; msg.className = "note-msg"; };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    if (!f.action.value.trim()) { msg.textContent = "조치 내용을 적어 주세요"; msg.className = "note-msg err"; f.action.focus(); return; }
-    if (!f.symptom.value.trim()) { msg.textContent = "현상을 적어 주세요"; msg.className = "note-msg err"; f.symptom.focus(); return; }
-    saveDraft();   // 반영이 실패해도 적은 내용은 남는다
-    const note = turn.note;
-    const btns = form.querySelectorAll("button");
-    btns.forEach((b) => { b.disabled = true; });
-    msg.textContent = "반영 중…"; msg.className = "note-msg";
-    try {
-      const r = await fetch(`${BASE}/notes`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          note_id: note.id, conversation_id: conv.id,
-          symptom: note.symptom, action: note.action, result: note.result, action_date: note.action_date,
-          question: turn.q, answer: turn.a.slice(0, 8000), evidence_issue_ids: ids, nnote_refs: turn.nnote_refs || [],
-        }),
-      });
-      if (r.status === 404 || r.status === 405) throw Object.assign(new Error("반영 서버가 아직 준비되지 않았습니다. 임시 저장해 두었어요."), { soft: true });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.error) throw new Error(j.error || `반영하지 못했습니다(${r.status}). 임시 저장해 두었어요.`);
-      note.submitted_at = Date.now();
-      note.saved_at = note.submitted_at;
-      saveConvs();
-      showSt();
-      msg.textContent = "반영했습니다 — 이 현상의 대응 대책으로 등록됐어요"; msg.className = "note-msg ok";
-      toast("조치 노트를 반영했습니다");
-    } catch (err) {
-      msg.textContent = err instanceof TypeError ? "서버에 연결하지 못했습니다. 임시 저장해 두었어요." : err.message;
-      msg.className = "note-msg err";
-    } finally {
-      btns.forEach((b) => { b.disabled = false; });
-    }
-  };
-  return box;
-}
-
+const issueIds = (s) => [...new Set(String(s).match(/ISS-\d{3,5}/g) || [])];
 /* ───────── 평가 ───────── */
 const FB_CATS = ["이슈를 잘못 찾음", "숫자·금액이 틀림", "할 일이 맞지 않음", "기타"];
 
@@ -488,19 +400,37 @@ function showError(body, msg, retryText) {
 }
 const showStopped = (body) => { body.innerHTML = '<div class="stopped">답변을 중지했습니다.</div>'; };
 
-/* ───────── 메인 영역: 대화 열기·복원 ───────── */
-function setUrl(id, replace = false) {
+/* ───────── 메인 영역: 대화 열기·조치결과·물어보기 ───────── */
+function setUrl(id, m = null, replace = false) {
   const u = new URL(location.href);
   if (id) u.searchParams.set("c", id); else u.searchParams.delete("c");
-  window.history[replace ? "replaceState" : "pushState"]({ c: id || null }, "", u);
+  if (id && m) u.searchParams.set("v", m); else u.searchParams.delete("v");
+  if (u.href === location.href) return;
+  window.history[replace ? "replaceState" : "pushState"]({ c: id || null, v: m || null }, "", u);
 }
 
 function renderMain() {
   const c = cur && getConv(cur);
+  const view = !c ? "home" : (mode || "chooser");
+  document.body.dataset.view = view;
+  welcome.hidden = view !== "home";
+  $("chooser").hidden = view !== "chooser";
+  $("resultView").hidden = view !== "result";
+  thread.hidden = view !== "ask";
   thread.innerHTML = "";
-  showConversation(!!c);
   $("convTitle").textContent = c ? c.title : "";
-  if (c) {
+  $("convTitle").title = c ? c.title : "";
+  $("modeTabs").hidden = !(c && mode);
+  $("modeTabs").querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
+  applyNotePanel();
+  if (view === "chooser") {
+    $("chooserTitle").textContent = c.title;
+    const n = c.note;
+    $("chooserSub").textContent = `질문 ${c.turns.length}건 · 마지막 활동 ${fmtFull(c.updated_at)}` +
+      (n?.version ? ` · NOTE 반영 v${n.version}` : n?.saved_at ? " · NOTE 초안 있음" : "");
+  }
+  if (view === "result") renderResult(c);
+  if (view === "ask") {
     c.turns.forEach((t) => { addUser(t.q); showAnswer(addBot(), c, t, false); });
     const j = jobs.get(c.id);
     if (j) { addUser(j.q); addBot(j.t0); }
@@ -517,20 +447,78 @@ function renderMain() {
   updateSend();
 }
 
-function openConv(id, { push = true } = {}) {
+function setMode(m, { push = true } = {}) {
+  if (!cur) return;
+  mode = m;
+  if (push) setUrl(cur, m);
+  renderMain();
+  if (m === "ask") q.focus();
+}
+$("modeTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== mode) setMode(b.dataset.mode); });
+$("chooser").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+
+// 조치결과 화면 — 표시 항목은 PRD 8.2 미결이라, 확정 전까지 반영한 NOTE·반영 이력·질문·근거 이슈·사용한 수신 정보로 구성한다
+function renderResult(c) {
+  const n = c.note || {};
+  const ids = [...new Set(c.turns.flatMap((t) => issueIds(t.a)))];
+  const refs = [...new Set(c.turns.flatMap((t) => t.nnote_refs || []))];
+  const draftNewer = n.saved_at && n.status === "draft";
+  const rv = $("resultView");
+  rv.innerHTML = `
+    <section class="rv-card">
+      <div class="rv-head"><h2>반영된 조치 결과</h2>${n.version ? `<span class="rv-badge">v${n.version}</span>` : ""}</div>
+      ${n.committed_at
+        ? `<div class="rv-meta">${fmtFull(n.committed_at)} · ${esc(n.committed_by || "")}</div><div class="rv-body">${esc(n.committed_content || "")}</div>`
+        : '<p class="rv-empty">아직 반영된 NOTE가 없습니다. 오른쪽 NOTE에 현장 조치 내용을 적고 <b>반영</b>해 주세요.</p>'}
+      ${draftNewer ? `<p class="rv-draft">${n.committed_at ? "반영 이후 수정한" : "반영 전"} 초안이 있습니다 · 임시저장 ${fmtTime(n.saved_at)}</p>` : ""}
+    </section>
+    ${(n.history || []).length ? `<section class="rv-card"><h2>이전 반영 이력</h2><ol class="rv-hist">${n.history.slice().reverse().map((h) =>
+      `<li><details><summary>v${h.version} · ${fmtFull(h.committed_at)} · ${esc(h.committed_by || "")}</summary><div class="rv-body">${esc(h.content)}</div></details></li>`).join("")}</ol></section>` : ""}
+    <section class="rv-card">
+      <h2>질문 ${c.turns.length}건</h2>
+      ${c.turns.length ? `<ol class="rv-qs">${c.turns.map((t, i) => `<li><button type="button" class="rv-q" data-i="${i}">${esc(t.q)}</button></li>`).join("")}</ol>`
+        : '<p class="rv-empty">아직 답변이 완료된 질문이 없습니다.</p>'}
+    </section>
+    ${ids.length ? `<section class="rv-card"><h2>근거 이슈 ${ids.length}건</h2><div class="rv-ids">${ids.map((id) =>
+      `<button type="button" class="iss" data-iss="${id}" title="${id} 자세히 묻기">${id}</button>`).join("")}</div></section>` : ""}
+    ${refs.length ? `<section class="rv-card"><h2>사용한 NNOTE 수신 정보</h2><ul class="rv-nn">${refs.map((id) => {
+      const it = nnGet(id);
+      return `<li><button type="button" class="rv-q" data-nn="${esc(id)}">${esc(it ? `${it.title} · ${it.source_device}` : id)}</button></li>`;
+    }).join("")}</ul></section>` : ""}`;
+  rv.querySelectorAll("[data-i]").forEach((b) => {
+    b.onclick = () => { setMode("ask"); thread.querySelectorAll(".turn-user")[Number(b.dataset.i)]?.scrollIntoView({ block: "start" }); };
+  });
+  rv.querySelectorAll("[data-iss]").forEach((b) => { b.onclick = () => ask(`${b.dataset.iss} 자세히 알려줘`); });
+  rv.querySelectorAll("[data-nn]").forEach((b) => { b.onclick = () => openNnDlg(b.dataset.nn); });
+}
+
+// 저장하지 않은 NOTE 가 있으면 대화를 떠나기 전에 묻는다(NT-05)
+function confirmLeave() {
+  return !noteDirty() || confirm("저장하지 않은 NOTE가 있습니다.\n저장하지 않고 이동할까요?");
+}
+
+function openConv(id, { push = true, m = null, force = false } = {}) {
   const c = getConv(id);
-  if (!c) { goHome({ push }); return; }
+  if (!c) { goHome({ push, force: true }); return; }
+  if (id === cur && !m) { closeOverlay(); return; }   // 이미 열린 대화는 그대로 둔다
+  if (id !== cur && !force && !confirmLeave()) return;
+  const changed = id !== cur;
   cur = id;
+  mode = m;   // 히스토리에서 열면 먼저 조치결과·물어보기 선택 화면(CV-01)
   if (c.unseen) { c.unseen = false; saveConvs(); }
-  if (push && new URLSearchParams(location.search).get("c") !== id) setUrl(id);
+  if (push) setUrl(id, m);
+  if (changed) loadNote(c);
   renderMain();
   renderHistory();
   closeOverlay();
 }
 
-function goHome({ push = true } = {}) {
+function goHome({ push = true, force = false } = {}) {
+  if (!force && cur && !confirmLeave()) return;
   cur = null;
-  if (push && location.search) setUrl(null);
+  mode = null;
+  if (push) setUrl(null);
+  loadNote(null);
   renderMain();
   renderHistory();
   closeOverlay();
@@ -545,14 +533,18 @@ async function ask(text, refs = []) {
   text = text.trim();
   if (!text) return;
   let c = cur && getConv(cur);
-  if (c && jobs.has(c.id)) return;
+  if (c && jobs.has(c.id)) { if (mode !== "ask") setMode("ask"); return; }
   if (!c) {
     const now = Date.now();
-    c = { id: newId(), title: makeTitle(text), created_at: now, updated_at: now, turns: [] };
+    c = { id: newId(), title: makeTitle(text), created_at: now, updated_at: now, turns: [], note: null };
     convs.unshift(c);
     cur = c.id;
-    setUrl(c.id);
-    thread.innerHTML = "";
+    mode = "ask";
+    setUrl(c.id, "ask");
+    loadNote(c);
+    renderMain();
+  } else if (mode !== "ask") {
+    setMode("ask");
   }
   const convId = c.id;
   fails.delete(convId);
@@ -561,13 +553,12 @@ async function ask(text, refs = []) {
   saveConvs();
   const job = { q: text, t0: Date.now(), controller: new AbortController() };
   jobs.set(convId, job);
-  showConversation(true);
-  $("convTitle").textContent = c.title;
   addUser(text);
   addBot(job.t0).closest(".turn-bot").scrollIntoView({ behavior: "smooth", block: "end" });
   renderHistory();
   updateSend();
   const signal = job.controller.signal;
+  const here = () => cur === convId && mode === "ask";
   try {
     // 접수 후 결과 조회: 현장 문제 해결형 답은 1분 넘게 걸릴 수 있어(서버 앞단 100초 연결 제한) 접수만 하고 결과를 조회한다
     const r = await fetch(`${BASE}/jobs`, {
@@ -595,13 +586,14 @@ async function ask(text, refs = []) {
     const turn = { q: text, a: d.answer, seconds: d.seconds, tools: d.tools || [], nnote_refs: refs };
     cc.turns.push(turn);
     cc.updated_at = Date.now();
-    if (cur !== convId) cc.unseen = true; // 다른 대화를 보는 중이면 완료 표시를 남긴다
+    if (cur !== convId) cc.unseen = true; // 다른 대화를 보는 중이면 완료 표시를 남긴다(QH-07)
     saveConvs();
     refs.forEach((id) => nnMark(id, { used_in: convId }));
-    if (cur === convId) {
+    if (here()) {
       const body = thread.querySelector(".loading")?.closest(".bot-body");
       if (body) showAnswer(body, cc, turn);
     } else {
+      if (cur === convId && mode === "result") renderResult(cc);
       toast(`'${cc.title}' 답변이 완료됐어요`);
     }
   } catch (e) {
@@ -610,7 +602,7 @@ async function ask(text, refs = []) {
     const stopped = e.name === "AbortError";
     const msg = stopped ? "" : (e instanceof TypeError ? "서버에 연결하지 못했습니다. 네트워크를 확인해 주세요." : e.message);
     fails.set(convId, { q: text, msg, stopped });
-    if (cur === convId) {
+    if (here()) {
       const body = thread.querySelector(".loading")?.closest(".bot-body");
       if (body) {
         const row = body.closest(".turn-bot");
@@ -624,9 +616,154 @@ async function ask(text, refs = []) {
   } finally {
     renderHistory();
     updateSend();
-    if (cur === convId) q.focus();
+    if (here()) q.focus();
   }
 }
+
+/* ───────── NOTE 패널(대화당 1개 · 임시저장 = 초안, 반영 = 확정 기록) ───────── */
+// 반영 대상 시스템은 PRD 8.2 미결 — 확정 기록은 이 브라우저에 남기고, 검색 DB 연동은 서버(POST /notes)에 요청한다(docs/notes-api.md)
+const np = $("notePanel"), npText = $("npText");
+const mqNoteWide = window.matchMedia("(min-width: 1024px)");
+let npOverlay = false;
+const curNote = () => (cur && getConv(cur)?.note) || null;
+function noteDirty() { return !!cur && npText.value !== (curNote()?.content || ""); }
+
+function applyNotePanel() {
+  const show = !!(cur && mode);
+  const wide = mqNoteWide.matches;
+  if (!show || wide) npOverlay = false;
+  np.hidden = !show;
+  document.body.classList.toggle("np-open", show && wide);
+  document.body.classList.toggle("np-overlay", show && !wide && npOverlay);
+  $("npScrim").hidden = !(show && !wide && npOverlay);
+  $("noteBtn").hidden = !show || wide;
+  $("noteBtn").setAttribute("aria-expanded", String(npOverlay));
+}
+mqNoteWide.addEventListener("change", applyNotePanel);
+$("noteBtn").onclick = () => { npOverlay = !npOverlay; applyNotePanel(); if (npOverlay) npText.focus(); };
+$("npClose").onclick = () => { npOverlay = false; applyNotePanel(); };
+$("npScrim").onclick = () => { npOverlay = false; applyNotePanel(); };
+
+function loadNote(c) {
+  npText.value = c?.note?.content || "";
+  renderNoteState();
+}
+
+function renderNoteState() {
+  const n = curNote() || {};
+  const dirty = noteDirty();
+  $("npVer").textContent = n.version ? (dirty || n.status === "draft" ? `반영 v${n.version} · 수정 중` : `반영 v${n.version}`)
+    : (n.saved_at ? "초안" : "");
+  $("npSt").textContent = dirty ? "저장 안 됨"
+    : n.status === "draft" && n.saved_at ? `임시저장됨 · ${fmtTime(n.saved_at)}`
+    : n.status === "committed" ? `반영됨 · ${fmtTime(n.committed_at)}` : "";
+  $("npSt").classList.toggle("dirty", dirty);
+  $("noteDot").hidden = !dirty;
+  const meta = $("npMeta");
+  if (n.committed_at) {
+    const synced = n.synced_version === n.version;
+    meta.innerHTML = `<div>마지막 반영 <b>v${n.version}</b> · ${fmtFull(n.committed_at)} · ${esc(n.committed_by || "")}</div>
+      <div class="np-sync ${synced ? "ok" : ""}">${synced ? "검색 DB 연동 요청 완료" : `검색 DB 연동 대기${n.sync_error ? ` — ${esc(n.sync_error)}` : ""}`}
+      ${synced ? "" : ' · <button type="button" class="link-btn" id="npResync">다시 보내기</button>'}</div>`;
+    $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
+  } else {
+    meta.innerHTML = "";
+  }
+  const hist = n.history || [];
+  $("npHist").hidden = !hist.length;
+  $("npHistList").innerHTML = hist.slice().reverse().map((h) =>
+    `<li><details><summary>v${h.version} · ${fmtTime(h.committed_at)} · ${esc(h.committed_by || "")}</summary><div class="np-hist-body">${esc(h.content)}</div></details></li>`).join("");
+  $("npSave").disabled = !dirty;
+  $("npCommit").disabled = !npText.value.trim() || (!dirty && n.status === "committed");
+}
+npText.addEventListener("input", renderNoteState);
+
+function saveNoteDraft() {
+  const c = cur && getConv(cur);
+  if (!c) return;
+  const n = c.note || { version: 0, history: [] };
+  n.content = npText.value;
+  n.status = n.committed_at && n.content === n.committed_content ? "committed" : "draft";
+  n.saved_at = Date.now();
+  c.note = n;
+  saveConvs();
+  renderNoteState();
+  if (mode === "result") renderResult(c);
+}
+$("npSave").onclick = saveNoteDraft;
+
+// 반영: 확인 대화상자 → 확정 저장(버전 +1, 이전 버전은 이력) → 검색 DB 연동 요청
+const commitDlg = $("commitDlg");
+$("npCommit").onclick = () => {
+  const n = curNote() || {};
+  $("commitText").textContent = `반영하면 확정 기록으로 남습니다(${n.version ? `v${n.version} → ` : ""}v${(n.version || 0) + 1}). ` +
+    (n.version ? "이전 버전은 반영 이력에 보관됩니다. " : "") + "이 현상의 대응 대책으로 검색 DB 연동도 요청합니다.";
+  $("commitBy").value = ui.profileName || "";
+  commitDlg.showModal();
+  $("commitBy").focus();
+};
+commitDlg.addEventListener("click", (e) => { if (e.target === commitDlg || e.target.closest("[data-close]")) commitDlg.close(); });
+$("commitForm").addEventListener("submit", (e) => {
+  const by = $("commitBy").value.trim();
+  if (!by) { e.preventDefault(); $("commitBy").focus(); return; }
+  if (!ui.profileName) { ui.profileName = by; saveUi(); renderProfile(); }
+  const c = cur && getConv(cur);
+  if (!c) return;
+  const n = c.note || { version: 0, history: [] };
+  if (n.committed_at) {
+    n.history = [...(n.history || []), { version: n.version, content: n.committed_content, committed_at: n.committed_at, committed_by: n.committed_by }];
+  }
+  const now = Date.now();
+  Object.assign(n, { content: npText.value, committed_content: npText.value, status: "committed", saved_at: now,
+                     committed_at: now, committed_by: by, version: (n.version || 0) + 1, sync_error: "" });
+  c.note = n;
+  saveConvs();
+  renderNoteState();
+  if (mode === "result") renderResult(c);
+  toast(`NOTE를 반영했습니다 · v${n.version}`);
+  syncNote(c);
+});
+
+async function syncNote(c) {
+  const n = c?.note;
+  if (!n?.committed_at) return;
+  const version = n.version;
+  try {
+    const r = await fetch(`${BASE}/notes`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversation_id: c.id, title: c.title, version, content: n.committed_content,
+        committed_by: n.committed_by, committed_at: new Date(n.committed_at).toISOString(),
+        questions: c.turns.map((t) => t.q),
+        evidence_issue_ids: [...new Set(c.turns.flatMap((t) => issueIds(t.a)))],
+        nnote_refs: [...new Set(c.turns.flatMap((t) => t.nnote_refs || []))],
+      }),
+    });
+    if (r.status === 404 || r.status === 405) throw new Error("반영 서버 준비 전");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || `서버 오류(${r.status})`);
+    if (n.version === version) { n.synced_version = version; n.sync_error = ""; }
+  } catch (err) {
+    n.sync_error = err instanceof TypeError ? "서버에 연결하지 못함" : err.message;
+  }
+  saveConvs();
+  if (cur === c.id) renderNoteState();
+}
+
+window.addEventListener("beforeunload", (e) => { if (noteDirty()) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ───────── 사용자 프로필(SB-05) ───────── */
+function renderProfile() {
+  const name = ui.profileName || "";
+  $("profName").textContent = name || "이름 설정";
+  $("profName").classList.toggle("unset", !name);
+  $("profIni").textContent = $("railProf").textContent = name ? name.slice(0, 1) : "?";
+}
+const setDlg = $("setDlg");
+function openSettings() { $("setName").value = ui.profileName || ""; setDlg.showModal(); $("setName").focus(); }
+$("profSettings").onclick = openSettings;
+setDlg.addEventListener("click", (e) => { if (e.target === setDlg || e.target.closest("[data-close]")) setDlg.close(); });
+$("setForm").addEventListener("submit", () => { ui.profileName = $("setName").value.trim(); saveUi(); renderProfile(); toast("설정을 저장했습니다"); });
 
 /* ───────── 사이드바: 질문 히스토리 ───────── */
 function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`).join("\n")}`; }
@@ -691,7 +828,7 @@ function deleteConv(id) {
   fails.delete(id);
   convs = convs.filter((x) => x.id !== id);
   saveConvs();
-  if (cur === id) goHome(); else renderHistory();
+  if (cur === id) goHome({ force: true }); else renderHistory();
   toast("대화를 삭제했습니다");
 }
 
@@ -878,7 +1015,7 @@ function openNnDlg(id) {
   u.hidden = !uc;
   if (uc) {
     u.innerHTML = `질문에 사용됨: <a href="?c=${encodeURIComponent(uc.id)}">${esc(uc.title)}</a>`;
-    u.querySelector("a").onclick = (e) => { e.preventDefault(); nnReturnFocus = null; nnDlg.close(); openConv(uc.id); };
+    u.querySelector("a").onclick = (e) => { e.preventDefault(); nnReturnFocus = null; nnDlg.close(); openConv(uc.id, { m: "ask" }); };
   }
   nnSetRead(it);
   renderNnote();
@@ -910,10 +1047,18 @@ let drag = null, suppressClick = false;
 const ghost = document.createElement("div");
 ghost.className = "drag-ghost"; ghost.hidden = true;
 document.body.appendChild(ghost);
-const overComposer = (e) => { const r = composer.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+// 놓을 수 있는 곳: 질문창(질문에 추가) · NOTE 입력란(인용, NT-07) — 화면에 보이는 것만
+const inside = (el, e) => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+const visible = (el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0;
+function dropTargets() {
+  const list = [];
+  if (visible(composer)) list.push({ el: composer, put: insertNnote });
+  if (!np.hidden && visible(npText)) list.push({ el: npText, put: insertNnoteIntoNote });
+  return list;
+}
 function endDrag() {
   ghost.hidden = true;
-  composer.classList.remove("drop-ready", "drop-over");
+  [composer, npText].forEach((el) => el.classList.remove("drop-ready", "drop-over"));
   document.body.classList.remove("dragging");
   suppressClick = true;
   setTimeout(() => { suppressClick = false; }, 0);
@@ -930,14 +1075,15 @@ window.addEventListener("pointermove", (e) => {
     const it = nnGet(drag.id);
     if (!it) { drag = null; return; }
     drag.started = true;
+    drag.targets = dropTargets();
     try { drag.btn.setPointerCapture(drag.pid); } catch { /* 무시 */ }
     ghost.textContent = it.title;
     ghost.hidden = false;
-    composer.classList.add("drop-ready");
+    drag.targets.forEach((t) => t.el.classList.add("drop-ready"));
     document.body.classList.add("dragging");
   }
   ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 10}px)`;
-  composer.classList.toggle("drop-over", overComposer(e));
+  drag.targets.forEach((t) => t.el.classList.toggle("drop-over", inside(t.el, e)));
 });
 window.addEventListener("pointerup", (e) => {
   if (!drag) return;
@@ -945,9 +1091,31 @@ window.addEventListener("pointerup", (e) => {
   drag = null;
   if (!d.started) return;   // 4px 미만 → 클릭(팝업)
   endDrag();
-  if (overComposer(e)) { const it = nnGet(d.id); if (it) insertNnote(it); }   // 질문창 밖이면 아무 변화 없음
+  const t = d.targets.find((x) => inside(x.el, e));   // 놓을 곳 밖이면 아무 변화 없음
+  const it = nnGet(d.id);
+  if (t && it) t.put(it);
 });
-window.addEventListener("pointercancel", () => { if (drag?.started) endDrag(); drag = null; });
+// NOTE 입력란 인용 — 커서 위치(없으면 끝)에 줄바꿈 후 넣는다
+let npCaret = null;
+npText.addEventListener("blur", () => { npCaret = npText.selectionStart; });
+function insertNnoteIntoNote(it) {
+  const v = npText.value;
+  const pos = npCaret == null ? v.length : Math.min(npCaret, v.length);
+  const before = v.slice(0, pos), after = v.slice(pos);
+  const sep = before && !before.endsWith("\n") ? "\n" : "";
+  const sepAfter = after && !after.startsWith("\n") ? "\n" : "";
+  let add = nnText(it);
+  const room = npText.maxLength - v.length - sep.length - sepAfter.length;
+  if (add.length > room) { add = add.slice(0, Math.max(0, room)); toast("일부만 추가됨 — NOTE 최대 길이를 넘었습니다"); }
+  if (!add) return;
+  npText.value = before + sep + add + sepAfter + after;
+  const end = (before + sep + add).length;
+  npText.focus();
+  npText.setSelectionRange(end, end);
+  npCaret = end;
+  nnSetRead(it);
+  renderNoteState();
+}window.addEventListener("pointercancel", () => { if (drag?.started) endDrag(); drag = null; });
 nnList.addEventListener("click", (e) => {
   const btn = e.target.closest(".sb-item.nn");
   if (!btn || suppressClick) return;
@@ -989,6 +1157,7 @@ document.querySelector(".sb-rail").addEventListener("click", (e) => {
   if (!b) return;
   const a = b.dataset.rail;
   if (a === "new") { goHome(); return; }
+  if (a === "settings") { openSettings(); return; }
   expandSb();
   if (a === "search") search.focus();
   if (a === "nn" || a === "qh") {
@@ -1063,7 +1232,8 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (nnDlg.open) return;   // 팝업은 Esc 로 스스로 닫힌다
+  if (nnDlg.open || commitDlg.open || setDlg.open) return;   // 팝업은 Esc 로 스스로 닫힌다
+  if (e.key === "Escape" && npOverlay) { npOverlay = false; applyNotePanel(); return; }
   if (e.key === "Escape" && document.activeElement === search && search.value) {
     search.value = ""; renderNnote(); renderHistory(); return;
   }
@@ -1073,18 +1243,22 @@ document.addEventListener("keydown", (e) => {
 });
 
 // 뒤로·앞으로 가기: URL 의 대화 ID 를 따라간다
+const urlState = () => { const p = new URLSearchParams(location.search); const v = p.get("v"); return { id: p.get("c"), m: v === "ask" || v === "result" ? v : null }; };
 window.addEventListener("popstate", () => {
-  const id = new URLSearchParams(location.search).get("c");
-  if (id && getConv(id)) openConv(id, { push: false }); else goHome({ push: false });
+  const { id, m } = urlState();
+  if (id && id === cur) { mode = m; renderMain(); return; }   // 같은 대화 안에서 화면만 바뀜(NOTE 유지)
+  if (!confirmLeave()) { setUrl(cur, mode); return; }        // 머무르기로 하면 주소를 되돌린다
+  if (id && getConv(id)) openConv(id, { push: false, m, force: true }); else goHome({ push: false, force: true });
 });
 
 /* ───────── 시작 ───────── */
 applySections();
 applySb();
 renderHistory();
-const startId = new URLSearchParams(location.search).get("c");
-if (startId && getConv(startId)) openConv(startId, { push: false });
-else { if (startId) setUrl(null, true); renderMain(); }
+renderProfile();
+const start = urlState();
+if (start.id && getConv(start.id)) openConv(start.id, { push: false, m: start.m, force: true });
+else { if (start.id) setUrl(null, null, true); renderMain(); }
 loadNnote();
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
   if (nn.items.some((x) => x.id === it.id)) return;

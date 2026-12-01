@@ -504,3 +504,45 @@ body.np-open .app { margin-right: var(--np-w); }
   .note-btn span { display: none; }
   .note-btn { width: 34px; padding: 0; justify-content: center; }
 }
+/* ───────── 조치결과: 끌어 놓은 기록 카드 ───────── */
+.result-view { min-height: calc(100vh - 56px); border-radius: var(--radius); }
+.result-view.drop-ready .rv-drop { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.result-view.drop-over .rv-drop { border-style: solid; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rv-drop {
+  display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 2px dashed var(--line); border-radius: var(--radius);
+  color: var(--muted); font-size: 13.5px; transition: background .15s, border-color .15s, color .15s;
+}
+.rv-drop strong { display: block; color: inherit; font-weight: 650; }
+.rv-drop span { display: block; margin-top: 4px; line-height: 1.6; }
+.rv-drop.empty { flex-direction: column; justify-content: center; min-height: 52vh; padding: 32px; text-align: center; }
+.rv-drop.empty strong { font-size: 16px; color: var(--fg-2); }
+.rv-drop.empty span { max-width: 440px; }
+.result-view.drop-ready .rv-drop.empty strong { color: var(--accent); }
+.rc { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.rc.open { box-shadow: var(--shadow); }
+.rc-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0 6px; }
+.rc-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--fg); cursor: pointer; text-align: left;
+}
+.rc-toggle:hover { background: var(--surface); }
+.rc-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rc-chev { flex: none; color: var(--muted); transform: rotate(-90deg); transition: transform .15s; }
+.rc.open .rc-chev { transform: none; }
+.rc-tag { flex: none; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 19px; }
+.rc-tag.nn { background: #e7f6f1; color: #0d8a6a; }
+.rc-tag.qh { background: var(--accent-soft); color: var(--accent); }
+@media (prefers-color-scheme: dark) { .rc-tag.nn { background: #12322a; color: #4fd1a8; } }
+.rc-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; }
+.rc-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.rc-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 18px 10px 44px; font-size: 12.5px; color: var(--muted); }
+.rc-body { padding: 0 18px 18px; }
+.rc-body[hidden] { display: none; }
+.rc-text { padding: 12px 14px; border-radius: 10px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; }
+.rc-note { margin-bottom: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #12a37f 35%, var(--line)); border-radius: 10px; }
+.rc-note-h { margin-bottom: 6px; font-size: 12.5px; font-weight: 650; color: #12a37f; }
+.rc-note .rc-text { padding: 0; background: none; }
+.rc-turn { padding: 12px 0; border-top: 1px solid var(--line); }
+.rc-turn:first-child, .rc-note + .rc-turn { border-top: 0; padding-top: 0; }
+.rc-q { display: inline-block; max-width: 100%; margin-bottom: 10px; padding: 8px 14px; border-radius: 14px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.rc-turn .answer { font-size: 14.5px; }

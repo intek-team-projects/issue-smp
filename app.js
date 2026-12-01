@@ -73,6 +73,7 @@ const ICON = {
   grip: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></g></svg>',
   used: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8.5 12.2l2.4 2.4 4.6-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
   pen: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>',
 };
 
@@ -143,7 +144,7 @@ function saveConvs() {
   convs.sort((a, b) => b.updated_at - a.updated_at);
   writeJSON(STORE_CONV, convs.slice(0, MAX_CONVS).map((c) => ({
     id: c.id, title: c.title, created_at: c.created_at, updated_at: c.updated_at, unseen: !!c.unseen, turns: c.turns.slice(-MAX_TURNS),
-    note: c.note || null,
+    note: c.note || null, result_refs: c.result_refs || [],
   })));
 }
 const getConv = (id) => convs.find((c) => c.id === id);
@@ -457,39 +458,95 @@ function setMode(m, { push = true } = {}) {
 $("modeTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== mode) setMode(b.dataset.mode); });
 $("chooser").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
 
-// 조치결과 화면 — 표시 항목은 PRD 8.2 미결이라, 확정 전까지 반영한 NOTE·반영 이력·질문·근거 이슈·사용한 수신 정보로 구성한다
+// 조치결과 화면 — 왼쪽 NNOTE 수신 정보·질문 히스토리 항목을 끌어 놓으면 그 내용을 펼쳐 보여 주고, 옆 NOTE 에 조치를 적는다
+// 놓은 항목은 대화별로 기억한다(c.result_refs = [{type: "nn" | "qh", id, open}])
+const CHEV = '<svg class="rc-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+function addResultRef(type, id) {
+  const c = cur && getConv(cur);
+  if (!c) return;
+  c.result_refs = c.result_refs || [];
+  const found = c.result_refs.find((r) => r.type === type && r.id === id);
+  if (found) { found.open = true; toast("이미 추가된 항목입니다"); }
+  else c.result_refs.push({ type, id, open: true });
+  if (type === "nn") { const it = nnGet(id); if (it) nnSetRead(it); }
+  saveConvs();
+  if (mode !== "result") setMode("result"); else renderResult(c);
+  rvEl.querySelector(`.rc[data-type="${type}"][data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function nnCard(it, id) {
+  if (!it) return { tag: "NNOTE", title: nn.status === "loading" ? "불러오는 중…" : `${id} (찾을 수 없음)`, meta: "", body: "" };
+  return {
+    tag: "NNOTE", title: it.title,
+    meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}`,
+    body: `<div class="rc-text">${esc(it.body)}</div>`,
+  };
+}
+
+function convCard(cc, id) {
+  if (!cc) return { tag: "질문 기록", title: `삭제된 대화`, meta: "", body: "" };
+  const n = cc.note;
+  return {
+    tag: "질문 기록", title: cc.title,
+    meta: `질문 ${cc.turns.length}건 · ${fmtFull(cc.updated_at)}${n?.version ? ` · NOTE 반영 v${n.version}` : ""}${cc.id === cur ? " · 지금 대화" : ""}`,
+    body: (n?.committed_at ? `<div class="rc-note"><div class="rc-note-h">반영된 NOTE v${n.version} · ${fmtFull(n.committed_at)} · ${esc(n.committed_by || "")}</div><div class="rc-text">${esc(n.committed_content || "")}</div></div>` : "") +
+      (cc.turns.length ? cc.turns.map((_, i) => `<div class="rc-turn" data-i="${i}"></div>`).join("") : '<p class="rv-empty">아직 답변이 완료된 질문이 없습니다.</p>'),
+  };
+}
+
 function renderResult(c) {
-  const n = c.note || {};
-  const ids = [...new Set(c.turns.flatMap((t) => issueIds(t.a)))];
-  const refs = [...new Set(c.turns.flatMap((t) => t.nnote_refs || []))];
-  const draftNewer = n.saved_at && n.status === "draft";
-  const rv = $("resultView");
-  rv.innerHTML = `
-    <section class="rv-card">
-      <div class="rv-head"><h2>반영된 조치 결과</h2>${n.version ? `<span class="rv-badge">v${n.version}</span>` : ""}</div>
-      ${n.committed_at
-        ? `<div class="rv-meta">${fmtFull(n.committed_at)} · ${esc(n.committed_by || "")}</div><div class="rv-body">${esc(n.committed_content || "")}</div>`
-        : '<p class="rv-empty">아직 반영된 NOTE가 없습니다. 오른쪽 NOTE에 현장 조치 내용을 적고 <b>반영</b>해 주세요.</p>'}
-      ${draftNewer ? `<p class="rv-draft">${n.committed_at ? "반영 이후 수정한" : "반영 전"} 초안이 있습니다 · 임시저장 ${fmtTime(n.saved_at)}</p>` : ""}
-    </section>
-    ${(n.history || []).length ? `<section class="rv-card"><h2>이전 반영 이력</h2><ol class="rv-hist">${n.history.slice().reverse().map((h) =>
-      `<li><details><summary>v${h.version} · ${fmtFull(h.committed_at)} · ${esc(h.committed_by || "")}</summary><div class="rv-body">${esc(h.content)}</div></details></li>`).join("")}</ol></section>` : ""}
-    <section class="rv-card">
-      <h2>질문 ${c.turns.length}건</h2>
-      ${c.turns.length ? `<ol class="rv-qs">${c.turns.map((t, i) => `<li><button type="button" class="rv-q" data-i="${i}">${esc(t.q)}</button></li>`).join("")}</ol>`
-        : '<p class="rv-empty">아직 답변이 완료된 질문이 없습니다.</p>'}
-    </section>
-    ${ids.length ? `<section class="rv-card"><h2>근거 이슈 ${ids.length}건</h2><div class="rv-ids">${ids.map((id) =>
-      `<button type="button" class="iss" data-iss="${id}" title="${id} 자세히 묻기">${id}</button>`).join("")}</div></section>` : ""}
-    ${refs.length ? `<section class="rv-card"><h2>사용한 NNOTE 수신 정보</h2><ul class="rv-nn">${refs.map((id) => {
-      const it = nnGet(id);
-      return `<li><button type="button" class="rv-q" data-nn="${esc(id)}">${esc(it ? `${it.title} · ${it.source_device}` : id)}</button></li>`;
-    }).join("")}</ul></section>` : ""}`;
-  rv.querySelectorAll("[data-i]").forEach((b) => {
-    b.onclick = () => { setMode("ask"); thread.querySelectorAll(".turn-user")[Number(b.dataset.i)]?.scrollIntoView({ block: "start" }); };
+  const refs = c.result_refs || [];
+  rvEl.innerHTML = `
+    ${refs.map((r, k) => {
+      const card = r.type === "nn" ? nnCard(nnGet(r.id), r.id) : convCard(getConv(r.id), r.id);
+      return `<section class="rc${r.open ? " open" : ""}" data-type="${r.type}" data-id="${esc(r.id)}" data-k="${k}">
+        <div class="rc-head">
+          <button type="button" class="rc-toggle" aria-expanded="${!!r.open}">${CHEV}<span class="rc-tag ${r.type}">${card.tag}</span><span class="rc-title">${esc(card.title)}</span></button>
+          <div class="rc-actions">
+            ${r.type === "nn" ? '<button type="button" class="ghost-btn" data-act="quote" title="NOTE에 인용">NOTE에 인용</button>' : ""}
+            ${r.type === "qh" && getConv(r.id) && r.id !== cur ? '<button type="button" class="ghost-btn" data-act="open" title="이 대화 열기">열기</button>' : ""}
+            <button type="button" class="ghost-btn" data-act="remove" aria-label="조치결과에서 빼기" title="빼기">${ICON.close}</button>
+          </div>
+        </div>
+        ${card.meta ? `<div class="rc-meta">${card.meta}</div>` : ""}
+        <div class="rc-body"${r.open ? "" : " hidden"}>${card.body}</div>
+      </section>`;
+    }).join("")}
+    <div class="rv-drop${refs.length ? "" : " empty"}">
+      <svg viewBox="0 0 24 24" width="${refs.length ? 18 : 28}" height="${refs.length ? 18 : 28}" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      <div><strong>${refs.length ? "더 끌어 놓기" : "왼쪽 기록을 여기로 끌어 놓으세요"}</strong>
+      ${refs.length ? "" : "<span>NNOTE 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '조치결과에 추가'를 쓰세요.</span>"}</div>
+    </div>`;
+  // 대화 카드의 질문·답변은 물어보기 화면과 같은 방식으로 그린다(정화된 마크다운)
+  rvEl.querySelectorAll('.rc[data-type="qh"]').forEach((sec) => {
+    const cc = getConv(sec.dataset.id);
+    sec.querySelectorAll(".rc-turn").forEach((box) => {
+      const t = cc.turns[Number(box.dataset.i)];
+      const qEl = document.createElement("div");
+      qEl.className = "rc-q";
+      qEl.textContent = t.q;
+      box.append(qEl, render(splitFollowups(t.a).body));
+    });
   });
-  rv.querySelectorAll("[data-iss]").forEach((b) => { b.onclick = () => ask(`${b.dataset.iss} 자세히 알려줘`); });
-  rv.querySelectorAll("[data-nn]").forEach((b) => { b.onclick = () => openNnDlg(b.dataset.nn); });
+  rvEl.querySelectorAll(".rc").forEach((sec) => {
+    const r = refs[Number(sec.dataset.k)];
+    sec.querySelector(".rc-toggle").onclick = () => {
+      r.open = !r.open;
+      saveConvs();
+      sec.classList.toggle("open", r.open);
+      sec.querySelector(".rc-toggle").setAttribute("aria-expanded", String(r.open));
+      sec.querySelector(".rc-body").hidden = !r.open;
+    };
+    sec.querySelector('[data-act="remove"]').onclick = () => {
+      c.result_refs = refs.filter((x) => x !== r);
+      saveConvs();
+      renderResult(c);
+    };
+    const quote = sec.querySelector('[data-act="quote"]');
+    if (quote) quote.onclick = () => { const it = nnGet(r.id); if (it) { if (!mqNoteWide.matches) { npOverlay = true; applyNotePanel(); } insertNnoteIntoNote(it); } };
+    const open = sec.querySelector('[data-act="open"]');
+    if (open) open.onclick = () => openConv(r.id, { m: "ask" });
+  });
 }
 
 // 저장하지 않은 NOTE 가 있으면 대화를 떠나기 전에 묻는다(NT-05)
@@ -777,7 +834,7 @@ function renderHistory() {
       const on = c.id === cur;
       const status = jobs.has(c.id) ? '<span class="sb-spin" role="img" aria-label="답변 생성 중" title="답변 생성 중"></span>'
         : c.unseen ? '<span class="sb-status" title="새 답변이 완료됐어요">완료</span>' : "";
-      return `<li class="sb-li qh"><a class="sb-item qh${on ? " active" : ""}" href="?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)}">
+      return `<li class="sb-li qh"><a class="sb-item qh${on ? " active" : ""}" draggable="false" href="?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)}">
         <span class="sb-main"><span class="sb-title">${esc(c.title)}</span></span>${status}</a>
         <button type="button" class="sb-more" data-id="${esc(c.id)}" aria-label="${esc(c.title)} 메뉴" aria-haspopup="menu" aria-expanded="false">${ICON.dots}</button></li>`;
     }).join("")).join("");
@@ -787,6 +844,7 @@ qhList.addEventListener("click", (e) => {
   const more = e.target.closest(".sb-more");
   if (more) { e.preventDefault(); menuFor === more.dataset.id && !menu.hidden ? closeMenu() : openMenu(more); return; }
   const a = e.target.closest("a.sb-item");
+  if (a && suppressClick) { e.preventDefault(); return; }   // 끌어 놓은 직후의 클릭은 무시
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; // 새 탭 열기는 그대로 둔다
   e.preventDefault();
   openConv(a.dataset.id);
@@ -836,6 +894,7 @@ function deleteConv(id) {
 const menu = document.createElement("div");
 menu.className = "sb-menu"; menu.setAttribute("role", "menu"); menu.hidden = true;
 menu.innerHTML = `<button type="button" role="menuitem" data-act="rename">${ICON.pen}이름 변경</button>
+  <button type="button" role="menuitem" data-act="result">${ICON.arrow}조치결과에 추가</button>
   <button type="button" role="menuitem" class="danger" data-act="delete">${ICON.trash}삭제</button>`;
 document.body.appendChild(menu);
 let menuFor = null, menuBtn = null;
@@ -861,7 +920,9 @@ menu.addEventListener("click", (e) => {
   if (!b) return;
   const id = menuFor;
   closeMenu();
-  if (b.dataset.act === "rename") startRename(id); else deleteConv(id);
+  if (b.dataset.act === "rename") startRename(id);
+  else if (b.dataset.act === "result") { if (!cur) { toast("먼저 대화를 열어 주세요"); return; } addResultRef("qh", id); }
+  else deleteConv(id);
 });
 document.addEventListener("pointerdown", (e) => {
   if (!menu.hidden && !menu.contains(e.target) && !e.target.closest(".sb-more")) closeMenu();
@@ -936,6 +997,7 @@ async function loadNnote() {
   try {
     const items = await nnSource.list();
     nn = { status: "ok", items: items.sort((a, b) => b.received_at - a.received_at) };
+    if (cur && mode === "result") renderResult(getConv(cur));
   } catch {
     nn = { status: "error", items: [] };
   }
@@ -1011,6 +1073,7 @@ function openNnDlg(id) {
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
   $("nnDlgBody").textContent = it.body;
   $("nnDlgCopy").textContent = "복사";
+  $("nnDlgResult").hidden = !(cur && mode === "result");   // 조치결과 화면에서는 끌기 대신 버튼으로도 추가
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");
   u.hidden = !uc;
   if (uc) {
@@ -1029,6 +1092,13 @@ nnDlg.addEventListener("close", () => {
   if (id) nnList.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();   // 닫히면 원래 항목으로 포커스
 });
 nnDlg.addEventListener("click", (e) => { if (e.target === nnDlg || e.target.closest("[data-close]")) nnDlg.close(); });
+$("nnDlgResult").onclick = () => {
+  const id = nnOpenId;
+  nnReturnFocus = null;
+  nnDlg.close();
+  closeOverlay();
+  addResultRef("nn", id);
+};
 $("nnDlgInsert").onclick = () => {
   const it = nnGet(nnOpenId);
   nnReturnFocus = null;
@@ -1047,37 +1117,45 @@ let drag = null, suppressClick = false;
 const ghost = document.createElement("div");
 ghost.className = "drag-ghost"; ghost.hidden = true;
 document.body.appendChild(ghost);
-// 놓을 수 있는 곳: 질문창(질문에 추가) · NOTE 입력란(인용, NT-07) — 화면에 보이는 것만
+// 놓을 수 있는 곳(화면에 보이는 것만)
+//  - NNOTE 항목 → 질문창(질문에 추가) · NOTE 입력란(인용, NT-07) · 조치결과 영역(내용 펼쳐 보기)
+//  - 질문 히스토리 항목 → 조치결과 영역(그 대화의 질문·답변·반영 NOTE 펼쳐 보기)
+const rvEl = $("resultView");
 const inside = (el, e) => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
 const visible = (el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0;
-function dropTargets() {
+function dropTargets(kind) {
   const list = [];
-  if (visible(composer)) list.push({ el: composer, put: insertNnote });
-  if (!np.hidden && visible(npText)) list.push({ el: npText, put: insertNnoteIntoNote });
+  if (kind === "nn" && visible(composer)) list.push({ el: composer, put: (id) => { const it = nnGet(id); if (it) insertNnote(it); } });
+  if (kind === "nn" && !np.hidden && visible(npText)) list.push({ el: npText, put: (id) => { const it = nnGet(id); if (it) insertNnoteIntoNote(it); } });
+  if (!rvEl.hidden && visible(rvEl)) list.push({ el: rvEl, put: (id) => addResultRef(kind, id) });
   return list;
 }
 function endDrag() {
   ghost.hidden = true;
-  [composer, npText].forEach((el) => el.classList.remove("drop-ready", "drop-over"));
+  [composer, npText, rvEl].forEach((el) => el.classList.remove("drop-ready", "drop-over"));
   document.body.classList.remove("dragging");
   suppressClick = true;
   setTimeout(() => { suppressClick = false; }, 0);
 }
-nnList.addEventListener("pointerdown", (e) => {
-  const btn = e.target.closest(".sb-item.nn");
+function dragStart(kind, e) {
+  const btn = e.target.closest(kind === "nn" ? ".sb-item.nn" : "a.sb-item.qh");
   if (!btn || e.button !== 0 || e.pointerType !== "mouse") return;
-  drag = { id: btn.dataset.id, x: e.clientX, y: e.clientY, started: false, btn, pid: e.pointerId };
-});
+  drag = { kind, id: btn.dataset.id, x: e.clientX, y: e.clientY, started: false, btn, pid: e.pointerId };
+}
+nnList.addEventListener("pointerdown", (e) => dragStart("nn", e));
+qhList.addEventListener("pointerdown", (e) => { if (!e.target.closest(".sb-more")) dragStart("qh", e); });
+qhList.addEventListener("dragstart", (e) => e.preventDefault());   // 링크의 브라우저 기본 끌기 대신 위 방식으로
 window.addEventListener("pointermove", (e) => {
   if (!drag) return;
   if (!drag.started) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
-    const it = nnGet(drag.id);
-    if (!it) { drag = null; return; }
+    const label = drag.kind === "nn" ? nnGet(drag.id)?.title : getConv(drag.id)?.title;
+    if (!label) { drag = null; return; }
+    drag.targets = dropTargets(drag.kind);
+    if (!drag.targets.length) { drag = null; return; }   // 놓을 곳이 없으면 평소 클릭처럼 둔다
     drag.started = true;
-    drag.targets = dropTargets();
     try { drag.btn.setPointerCapture(drag.pid); } catch { /* 무시 */ }
-    ghost.textContent = it.title;
+    ghost.textContent = label;
     ghost.hidden = false;
     drag.targets.forEach((t) => t.el.classList.add("drop-ready"));
     document.body.classList.add("dragging");
@@ -1089,13 +1167,11 @@ window.addEventListener("pointerup", (e) => {
   if (!drag) return;
   const d = drag;
   drag = null;
-  if (!d.started) return;   // 4px 미만 → 클릭(팝업)
+  if (!d.started) return;   // 4px 미만 → 클릭
   endDrag();
   const t = d.targets.find((x) => inside(x.el, e));   // 놓을 곳 밖이면 아무 변화 없음
-  const it = nnGet(d.id);
-  if (t && it) t.put(it);
-});
-// NOTE 입력란 인용 — 커서 위치(없으면 끝)에 줄바꿈 후 넣는다
+  if (t) t.put(d.id);
+});// NOTE 입력란 인용 — 커서 위치(없으면 끝)에 줄바꿈 후 넣는다
 let npCaret = null;
 npText.addEventListener("blur", () => { npCaret = npText.selectionStart; });
 function insertNnoteIntoNote(it) {

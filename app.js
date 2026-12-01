@@ -263,6 +263,7 @@ function showAnswer(body, conv, turn, scroll = true) {
   };
   meta.querySelectorAll(".rate").forEach((b) => { b.onclick = () => rate(body, conv, turn, b.dataset.r); });
   if (turn.rating) meta.querySelector(`.rate[data-r="${turn.rating}"]`).classList.add("on");
+  body.appendChild(noteBox(conv, turn));
   if (followups.length) {
     const box = document.createElement("div");
     box.className = "followups";
@@ -279,6 +280,106 @@ function showAnswer(body, conv, turn, scroll = true) {
   }
   // 긴 답변은 맨 아래가 아니라 답변 첫머리부터 읽게 한다
   if (scroll) body.closest(".turn-bot").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ───────── 조치 노트 — 현장 조치 내용을 이 현상의 대책으로 벡터 DB 에 반영 ───────── */
+// 벡터 DB 쓰기는 서버(POST /notes)가 맡는다 — 이 공개 화면에는 DB 주소·키가 없다(docs/notes-api.md)
+const NOTE_RESULTS = ["해결", "임시 조치", "미해결"];
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const issueIds = (s) => [...new Set(s.match(/ISS-\d{3,5}/g) || [])];
+const symptomOf = (qText) => qText.replace(/^\[NNOTE[^\]]*\]\s*/gm, "").replace(/\s+/g, " ").trim().slice(0, 300);
+function noteStatus(n) {
+  if (!n) return "";
+  if (n.submitted_at && n.submitted_at >= (n.saved_at || 0)) return `반영됨 · ${fmtTime(n.submitted_at)}`;
+  if (n.saved_at) return `임시 저장 · ${fmtTime(n.saved_at)}`;
+  return "";
+}
+let noteSeq = 0;
+function noteBox(conv, turn) {
+  const k = `nt${++noteSeq}`;
+  const box = document.createElement("div");
+  box.className = "note";
+  box.innerHTML = `
+    <button type="button" class="note-toggle" aria-expanded="false" aria-controls="${k}">${ICON.pen}<span>조치 노트</span><span class="note-st"></span></button>
+    <form class="note-form" id="${k}" hidden>
+      <div class="note-row"><label for="${k}s">현상</label><input id="${k}s" name="symptom" maxlength="300" required></div>
+      <div class="note-grid">
+        <div class="note-row"><label for="${k}d">조치일</label><input id="${k}d" name="date" type="date" required></div>
+        <div class="note-row"><span class="note-lbl" id="${k}r">결과</span>
+          <div class="fb-cats" role="radiogroup" aria-labelledby="${k}r">${NOTE_RESULTS.map((r) =>
+            `<button type="button" class="fb-cat" role="radio" aria-checked="false" data-v="${r}">${r}</button>`).join("")}</div></div>
+      </div>
+      <div class="note-row"><label for="${k}a">조치 내용</label>
+        <textarea id="${k}a" name="action" rows="4" maxlength="2000" placeholder="현장에서 실제로 한 조치를 적어 주세요 (예: 카메라 2번 케이블 교체, grab timeout 500→800ms 변경 후 4시간 재발 없음)"></textarea></div>
+      <div class="note-ids"></div>
+      <p class="note-warn">토큰·비밀번호·고객 개인정보는 적지 마세요. 반영하면 이 현상의 대응 대책으로 검색 DB에 등록되어 다음 답변의 근거로 쓰입니다.</p>
+      <div class="note-actions">
+        <span class="note-msg" role="status"></span>
+        <button type="button" class="btn" data-act="save">임시 저장</button>
+        <button type="submit" class="btn primary">반영</button>
+      </div>
+    </form>`;
+  const toggle = box.querySelector(".note-toggle"), form = box.querySelector("form"), st = box.querySelector(".note-st");
+  const msg = box.querySelector(".note-msg"), f = form.elements;
+  const n = turn.note || {};
+  let result = n.result || "해결";
+  f.symptom.value = n.symptom ?? symptomOf(turn.q);
+  f.date.value = n.action_date || todayStr();
+  f.action.value = n.action || "";
+  const ids = issueIds(turn.a);
+  box.querySelector(".note-ids").innerHTML = ids.length ? `근거 이슈 <span>${ids.map(esc).join(", ")}</span>` : "";
+  const setResult = (v) => { result = v; form.querySelectorAll(".fb-cat").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === v))); };
+  setResult(result);
+  form.querySelectorAll(".fb-cat").forEach((b) => { b.onclick = () => setResult(b.dataset.v); });
+  const showSt = () => { st.textContent = noteStatus(turn.note); };
+  showSt();
+  toggle.onclick = () => {
+    const open = form.hidden;
+    form.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) f.action.focus();
+  };
+  const collect = () => ({
+    id: turn.note?.id || newId(), symptom: f.symptom.value.trim(), action_date: f.date.value, result, action: f.action.value.trim(),
+    saved_at: Date.now(), submitted_at: turn.note?.submitted_at || null,
+  });
+  const saveDraft = () => { turn.note = collect(); saveConvs(); showSt(); };
+  form.querySelector('[data-act="save"]').onclick = () => { saveDraft(); msg.textContent = "임시 저장했습니다"; msg.className = "note-msg"; };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!f.action.value.trim()) { msg.textContent = "조치 내용을 적어 주세요"; msg.className = "note-msg err"; f.action.focus(); return; }
+    if (!f.symptom.value.trim()) { msg.textContent = "현상을 적어 주세요"; msg.className = "note-msg err"; f.symptom.focus(); return; }
+    saveDraft();   // 반영이 실패해도 적은 내용은 남는다
+    const note = turn.note;
+    const btns = form.querySelectorAll("button");
+    btns.forEach((b) => { b.disabled = true; });
+    msg.textContent = "반영 중…"; msg.className = "note-msg";
+    try {
+      const r = await fetch(`${BASE}/notes`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          note_id: note.id, conversation_id: conv.id,
+          symptom: note.symptom, action: note.action, result: note.result, action_date: note.action_date,
+          question: turn.q, answer: turn.a.slice(0, 8000), evidence_issue_ids: ids, nnote_refs: turn.nnote_refs || [],
+        }),
+      });
+      if (r.status === 404 || r.status === 405) throw Object.assign(new Error("반영 서버가 아직 준비되지 않았습니다. 임시 저장해 두었어요."), { soft: true });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error(j.error || `반영하지 못했습니다(${r.status}). 임시 저장해 두었어요.`);
+      note.submitted_at = Date.now();
+      note.saved_at = note.submitted_at;
+      saveConvs();
+      showSt();
+      msg.textContent = "반영했습니다 — 이 현상의 대응 대책으로 등록됐어요"; msg.className = "note-msg ok";
+      toast("조치 노트를 반영했습니다");
+    } catch (err) {
+      msg.textContent = err instanceof TypeError ? "서버에 연결하지 못했습니다. 임시 저장해 두었어요." : err.message;
+      msg.className = "note-msg err";
+    } finally {
+      btns.forEach((b) => { b.disabled = false; });
+    }
+  };
+  return box;
 }
 
 /* ───────── 평가 ───────── */

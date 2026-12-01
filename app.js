@@ -2,7 +2,7 @@
 const BASE = "https://issue.intekplus.dev/demo/api";
 // NNOTE 수신 API — 수신 방식(Push 웹훅/Pull 폴링)과 페이로드는 PRD 8장 미결 사항이다.
 // 비어 있으면 화면 확인용 데모 수신 데이터(합성)를 보여 준다. 주소를 넣으면 vercel.json 의 connect-src 에도 추가해야 한다.
-const NNOTE_API = "";
+const NNOTE_API = "https://xnotes.intekplus.dev";
 const MAX_HISTORY = 8;   // 서버가 받는 대화 길이(최근 8개 메시지)
 const QMAX = 500;        // 질문창 최대 길이(textarea maxlength 와 같다)
 const MAX_CONVS = 50, MAX_TURNS = 30;

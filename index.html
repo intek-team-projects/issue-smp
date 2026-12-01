@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- 사이드바: 펼침(로고·새 질문·검색·NNOTE 수신 정보·질문 히스토리) / 접힘(아이콘 레일) -->
+<!-- 사이드바: 펼침(로고·새 질문·검색·NNOTE·출장 수신 정보·질문 히스토리) / 접힘(아이콘 레일) -->
 <aside id="sb" class="sb" aria-label="사이드바">
   <nav class="sb-rail" aria-label="사이드바 바로가기">
     <button type="button" class="sb-icon" data-rail="expand" title="사이드바 펼치기" aria-label="사이드바 펼치기">
@@ -29,6 +29,10 @@
     <button type="button" class="sb-icon" data-rail="nn" title="NNOTE 수신 정보" aria-label="NNOTE 수신 정보">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadge"></span>
+    </button>
+    <button type="button" class="sb-icon" data-rail="tr" title="출장 수신 정보" aria-label="출장 수신 정보">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h13A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12.5h16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+      <span class="rail-badge" id="railBadgeTr"></span>
     </button>
     <button type="button" class="sb-icon" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
@@ -63,6 +67,14 @@
           <span class="sb-demo" id="nnDemo" title="NNOTE 연동 전 화면 확인용 합성 데이터입니다" hidden>데모</span>
         </button>
         <ul class="sb-list" id="nnList" aria-label="NNOTE 수신 정보"></ul>
+      </section>
+      <section class="sb-sec" id="secTr">
+        <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="trList">
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          <span>출장 수신 정보</span>
+          <span class="sb-badge" id="trBadge" aria-label="읽지 않은 출장 일지"></span>
+        </button>
+        <ul class="sb-list" id="trList" aria-label="출장 수신 정보"></ul>
       </section>
       <section class="sb-sec" id="secQh">
         <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="qhList">
@@ -104,7 +116,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </button>
     </form>
-    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
+    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE·출장 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
   </footer>
 </div>
 
@@ -118,7 +130,7 @@
   </div>
   <dl class="dlg-meta">
     <dt>수신 시각</dt><dd id="nnDlgTime"></dd>
-    <dt>출처 장비</dt><dd id="nnDlgDev"></dd>
+    <dt id="nnDlgDevLbl">출처 장비</dt><dd id="nnDlgDev"></dd>
   </dl>
   <div class="dlg-body" id="nnDlgBody" tabindex="0"></div>
   <p class="dlg-used" id="nnDlgUsed" hidden></p>

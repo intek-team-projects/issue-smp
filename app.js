@@ -10,6 +10,7 @@ const MAX_CONVS = 50, MAX_TURNS = 30;
 const STORE_OLD = "issue-rag-thread-v1";   // 예전 단일 대화(처음 한 번 질문 히스토리로 옮긴다)
 const STORE_CONV = "issue-rag-convs-v1";   // 질문 히스토리
 const STORE_NN = "issue-rag-nnote-v1";     // NNOTE 항목별 읽음·사용 상태
+const STORE_TR = "issue-rag-tripnote-v1";   // 출장 수신 항목별 읽음·사용 상태
 const STORE_UI = "issue-rag-ui-v1";        // 사이드바 접힘·섹션 접힘
 
 // 첫 화면 추천 질문 — 새로고침마다 유형별 2개씩 무작위로 보여 준다.
@@ -59,7 +60,7 @@ const TOOL_NAMES = { issue_search_similar: "유사 사례 검색", issue_aggrega
 
 const $ = (id) => document.getElementById(id);
 const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome"), composer = $("f");
-const nnList = $("nnList"), qhList = $("qhList"), search = $("sbSearch"), nnDlg = $("nnDlg");
+const nnList = $("nnList"), trList = $("trList"), qhList = $("qhList"), search = $("sbSearch"), nnDlg = $("nnDlg");
 
 const ICON = {
   arrow: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
@@ -779,18 +780,35 @@ const nnSource = {
 let nn = { status: "loading", items: [] };
 let nnMeta = readJSON(STORE_NN, {});
 let nnOpenId = null;
-const nnGet = (id) => nn.items.find((x) => x.id === id);
-const nnRead = (it) => !!(nnMeta[it.id]?.read_at || it.read_at);
-const nnUsed = (it) => nnMeta[it.id]?.used_in || it.used_in_conversation_id || null;
+
+// 출장 수신 정보 — 개인 Jira 최근 7일 업무일지(GET /tripnote · PATCH /tripnote/{id}/read). 항목 id 는 "trip-" 머리말, 나머지 동작은 NNOTE 와 같다
+const trSource = {
+  async list() {
+    const r = await fetch(`${NNOTE_API}/tripnote`, { credentials: "include" });
+    if (!r.ok) throw new Error(String(r.status));
+    return ((await r.json()).items || []).map(normNn);
+  },
+  markRead(id) {
+    fetch(`${NNOTE_API}/tripnote/${encodeURIComponent(id)}/read`, { method: "PATCH", credentials: "include" }).catch(() => {});
+  },
+};
+let tr = { status: "loading", items: [] };
+let trMeta = readJSON(STORE_TR, {});
+const isTr = (id) => String(id).startsWith("trip-");
+const metaOf = (id) => (isTr(id) ? trMeta : nnMeta);
+const nnGet = (id) => (isTr(id) ? tr : nn).items.find((x) => x.id === id);
+const nnRead = (it) => !!(metaOf(it.id)[it.id]?.read_at || it.read_at);
+const nnUsed = (it) => metaOf(it.id)[it.id]?.used_in || it.used_in_conversation_id || null;
 function nnMark(id, patch) {
-  nnMeta[id] = { ...(nnMeta[id] || {}), ...patch };
-  writeJSON(STORE_NN, nnMeta);
+  const m = metaOf(id);
+  m[id] = { ...(m[id] || {}), ...patch };
+  writeJSON(isTr(id) ? STORE_TR : STORE_NN, m);
   renderNnote();
 }
 function nnSetRead(it) {
   if (nnRead(it)) return;
   nnMark(it.id, { read_at: Date.now() });
-  nnSource.markRead(it.id);
+  (isTr(it.id) ? trSource : nnSource).markRead(it.id);
 }
 
 async function loadNnote() {
@@ -805,21 +823,40 @@ async function loadNnote() {
   renderNnote();
 }
 
+async function loadTrip() {
+  tr = { status: "loading", items: [] };
+  renderNnote();
+  try {
+    const items = await trSource.list();
+    tr = { status: "ok", items: items.sort((a, b) => b.received_at - a.received_at) };
+  } catch {
+    tr = { status: "error", items: [] };
+  }
+  renderNnote();
+}
+
 const SKEL = '<li class="sb-skel" aria-hidden="true"><i></i><i></i><i></i></li>';
 function renderNnote() {
   $("nnDemo").hidden = !nnSource.demo;
-  const unread = nn.items.filter((it) => !nnRead(it)).length;
-  $("nnBadge").textContent = $("railBadge").textContent = unread ? String(unread) : "";
-  if (nn.status === "loading") { nnList.innerHTML = SKEL; return; }
-  if (nn.status === "error") {
-    nnList.innerHTML = '<li class="sb-state">수신 정보를 불러오지 못했습니다 · <button type="button" class="link-btn">다시 시도</button></li>';
-    nnList.querySelector("button").onclick = loadNnote;
+  const unreadNn = nn.items.filter((it) => !nnRead(it)).length, unreadTr = tr.items.filter((it) => !nnRead(it)).length;
+  $("nnBadge").textContent = unreadNn ? String(unreadNn) : "";
+  $("trBadge").textContent = unreadTr ? String(unreadTr) : "";
+  $("railBadge").textContent = unreadNn ? String(unreadNn) : "";
+  $("railBadgeTr").textContent = unreadTr ? String(unreadTr) : "";
+  renderFeed(nnList, nn, loadNnote, "아직 수신된 정보가 없습니다");
+  renderFeed(trList, tr, loadTrip, "최근 일주일 출장 일지가 없습니다");
+}
+function renderFeed(list, st, reload, emptyText) {
+  if (st.status === "loading") { list.innerHTML = SKEL; return; }
+  if (st.status === "error") {
+    list.innerHTML = '<li class="sb-state">수신 정보를 불러오지 못했습니다 · <button type="button" class="link-btn">다시 시도</button></li>';
+    list.querySelector("button").onclick = reload;
     return;
   }
-  if (!nn.items.length) { nnList.innerHTML = '<li class="sb-state">아직 수신된 정보가 없습니다</li>'; return; }
-  const items = nn.items.filter((it) => !term() || hit(`${it.title}\n${it.body}\n${it.source_device}\n${it.model}`));
-  if (!items.length) { nnList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
-  nnList.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
+  if (!st.items.length) { list.innerHTML = `<li class="sb-state">${emptyText}</li>`; return; }
+  const items = st.items.filter((it) => !term() || hit(`${it.title}\n${it.body}\n${it.source_device}\n${it.model}`));
+  if (!items.length) { list.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
+  list.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((it) => {
       const read = nnRead(it), used = nnUsed(it);
       const tag = it.model || it.source_device;
@@ -833,8 +870,8 @@ function renderNnote() {
     }).join("")).join("");
 }
 
-// 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용)
-const nnHeader = (it) => `[NNOTE · ${it.source_device || "장비 미상"} · ${fmtFull(it.received_at)}]`;
+// 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용). 출장 일지는 [출장 · 출장 제목 · 시각]
+const nnHeader = (it) => `[${isTr(it.id) ? "출장" : "NNOTE"} · ${it.source_device || (isTr(it.id) ? "출장 미상" : "장비 미상")} · ${fmtFull(it.received_at)}]`;
 const nnText = (it) => `${nnHeader(it)}\n${it.body}`;
 const composerRefs = new Map();   // 질문창에 넣은 NNOTE 항목 ID → 머리줄(전송 시 남아 있으면 참조로 기록)
 let caret = null;                 // 질문창 마지막 커서 위치(없으면 끝에 넣는다)
@@ -871,6 +908,7 @@ function openNnDlg(id) {
   nnOpenId = id; nnReturnFocus = id;
   $("nnDlgTitle").textContent = it.title;
   $("nnDlgTime").textContent = fmtFull(it.received_at);
+  $("nnDlgDevLbl").textContent = isTr(id) ? "출장" : "출처 장비";
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
   $("nnDlgBody").textContent = it.body;
   $("nnDlgCopy").textContent = "복사";
@@ -918,11 +956,11 @@ function endDrag() {
   suppressClick = true;
   setTimeout(() => { suppressClick = false; }, 0);
 }
-nnList.addEventListener("pointerdown", (e) => {
+[nnList, trList].forEach((l) => l.addEventListener("pointerdown", (e) => {
   const btn = e.target.closest(".sb-item.nn");
   if (!btn || e.button !== 0 || e.pointerType !== "mouse") return;
   drag = { id: btn.dataset.id, x: e.clientX, y: e.clientY, started: false, btn, pid: e.pointerId };
-});
+}));
 window.addEventListener("pointermove", (e) => {
   if (!drag) return;
   if (!drag.started) {
@@ -948,14 +986,14 @@ window.addEventListener("pointerup", (e) => {
   if (overComposer(e)) { const it = nnGet(d.id); if (it) insertNnote(it); }   // 질문창 밖이면 아무 변화 없음
 });
 window.addEventListener("pointercancel", () => { if (drag?.started) endDrag(); drag = null; });
-nnList.addEventListener("click", (e) => {
+[nnList, trList].forEach((l) => l.addEventListener("click", (e) => {
   const btn = e.target.closest(".sb-item.nn");
   if (!btn || suppressClick) return;
   openNnDlg(btn.dataset.id);
-});
+}));
 
 /* ───────── 사이드바 공통: 접기·섹션·검색·키보드 ───────── */
-let ui = Object.assign({ collapsed: false, nnClosed: false, qhClosed: false }, readJSON(STORE_UI, {}));
+let ui = Object.assign({ collapsed: false, nnClosed: false, trClosed: false, qhClosed: false }, readJSON(STORE_UI, {}));
 const saveUi = () => writeJSON(STORE_UI, ui);
 const mqNarrow = window.matchMedia("(max-width: 1023px)");
 let overlayOpen = false;
@@ -975,13 +1013,14 @@ $("sbScrim").onclick = collapseSb;
 mqNarrow.addEventListener("change", applySb);
 
 function applySections() {
-  [["secNn", "nnClosed"], ["secQh", "qhClosed"]].forEach(([id, k]) => {
+  [["secNn", "nnClosed"], ["secTr", "trClosed"], ["secQh", "qhClosed"]].forEach(([id, k]) => {
     const s = $(id);
     s.classList.toggle("closed", !!ui[k]);
     s.querySelector(".sb-sec-head").setAttribute("aria-expanded", String(!ui[k]));
   });
 }
 $("secNn").querySelector(".sb-sec-head").onclick = () => { ui.nnClosed = !ui.nnClosed; saveUi(); applySections(); };
+$("secTr").querySelector(".sb-sec-head").onclick = () => { ui.trClosed = !ui.trClosed; saveUi(); applySections(); };
 $("secQh").querySelector(".sb-sec-head").onclick = () => { ui.qhClosed = !ui.qhClosed; saveUi(); applySections(); };
 
 document.querySelector(".sb-rail").addEventListener("click", (e) => {
@@ -991,9 +1030,9 @@ document.querySelector(".sb-rail").addEventListener("click", (e) => {
   if (a === "new") { goHome(); return; }
   expandSb();
   if (a === "search") search.focus();
-  if (a === "nn" || a === "qh") {
-    ui[a === "nn" ? "nnClosed" : "qhClosed"] = false; saveUi(); applySections();
-    (a === "nn" ? nnList : qhList).querySelector(".sb-item")?.focus();
+  if (a === "nn" || a === "tr" || a === "qh") {
+    ui[`${a}Closed`] = false; saveUi(); applySections();
+    ({ nn: nnList, tr: trList, qh: qhList })[a].querySelector(".sb-item")?.focus();
   }
 });
 $("newChat").onclick = () => goHome();
@@ -1001,7 +1040,7 @@ $("brandLink").onclick = (e) => { e.preventDefault(); goHome(); };
 search.addEventListener("input", () => { renderNnote(); renderHistory(); });
 
 // 리스트: 위/아래 방향키로 이동, Enter = 클릭
-[nnList, qhList].forEach((list) => list.addEventListener("keydown", (e) => {
+[nnList, trList, qhList].forEach((list) => list.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const items = [...list.querySelectorAll(".sb-item")];
   const i = items.indexOf(document.activeElement);
@@ -1086,6 +1125,7 @@ const startId = new URLSearchParams(location.search).get("c");
 if (startId && getConv(startId)) openConv(startId, { push: false });
 else { if (startId) setUrl(null, true); renderMain(); }
 loadNnote();
+loadTrip();
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
   if (nn.items.some((x) => x.id === it.id)) return;
   nn.items.unshift(it);

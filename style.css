@@ -399,7 +399,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .note-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 /* 화면별로 질문창은 홈·물어보기에서만 */
-body[data-view="chooser"] .composer-wrap, body[data-view="result"] .composer-wrap { display: none; }
+body[data-view="chooser"] .composer-wrap, body[data-view="result"] .composer-wrap, body[data-view="nnote"] .composer-wrap { display: none; }
 
 /* ───────── 선택 화면(CV-01) ───────── */
 .chooser { padding: 12vh 0 40px; text-align: center; }
@@ -620,8 +620,16 @@ body.np-open .app { margin-right: var(--np-w); }
 .sb-icon.rail-nn { color: var(--nn); }
 .sb-icon.rail-qh { color: var(--qh); }
 
-/* NNOTE 팝업: 조치결과 / 물어보기 선택 */
-.nn-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px 20px 0; }
+/* NNOTE 옆 창: 원문 + 조치결과 / 물어보기 선택 */
+.nn-view { display: flex; flex-direction: column; gap: 12px; padding: 28px 0 48px; }
+.nv-top { display: flex; align-items: center; gap: 8px; }
+.nv-kicker { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--nn); }
+.nv-ico { width: 24px; height: 24px; border-radius: 7px; background: var(--nn); }
+.nn-view h1 { margin: 4px 0 0; font-size: clamp(20px, 2.6vw, 25px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.4; overflow-wrap: anywhere; }
+.nn-view .dlg-meta { padding: 0; }
+.nn-view .dlg-body { flex: none; margin: 0; border-left: 3px solid var(--nn); }
+.nn-view .dlg-used { padding: 0; }
+.nn-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 8px 0 0; }
 .nn-choices .choice { padding: 14px 16px; gap: 4px; }
 .nn-choices .choice strong { font-size: 15px; }
 .nn-choices .choice span { font-size: 12.5px; }

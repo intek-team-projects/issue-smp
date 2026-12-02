@@ -59,7 +59,7 @@ const TOOL_NAMES = { issue_search_similar: "유사 사례 검색", issue_aggrega
 
 const $ = (id) => document.getElementById(id);
 const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome"), composer = $("f");
-const nnList = $("nnList"), qhList = $("qhList"), search = $("sbSearch"), nnDlg = $("nnDlg");
+const nnList = $("nnList"), qhList = $("qhList"), search = $("sbSearch");
 
 const ICON = {
   nnItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
@@ -150,6 +150,7 @@ function saveConvs() {
   })));
 }
 const getConv = (id) => convs.find((c) => c.id === id);
+let nnOpenId = null;         // 메인(옆 창)에 펼친 NNOTE 수신 항목 ID
 let cur = null;                // 메인에 열린 대화 ID
 let mode = null;               // 대화 화면: null(조치결과·물어보기 선택) · "result"(조치결과) · "ask"(물어보기)
 const jobs = new Map();        // 대화 ID → 진행 중인 답변 {q, t0, controller} — 다른 대화로 옮겨도 계속된다
@@ -414,16 +415,17 @@ function setUrl(id, m = null, replace = false) {
 
 function renderMain() {
   const c = cur && getConv(cur);
-  const view = !c ? "home" : (mode || "chooser");
+  const view = nnOpenId ? "nnote" : !c ? "home" : (mode || "chooser");
   document.body.dataset.view = view;
   welcome.hidden = view !== "home";
   $("chooser").hidden = view !== "chooser";
   $("resultView").hidden = view !== "result";
   thread.hidden = view !== "ask";
+  $("nnView").hidden = view !== "nnote";
   thread.innerHTML = "";
   $("convTitle").textContent = c ? c.title : "";
   $("convTitle").title = c ? c.title : "";
-  $("modeTabs").hidden = !(c && mode);
+  $("modeTabs").hidden = !(c && mode) || view === "nnote";
   $("modeTabs").querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
   applyNotePanel();
   if (view === "chooser") {
@@ -452,6 +454,7 @@ function renderMain() {
 
 function setMode(m, { push = true } = {}) {
   if (!cur) return;
+  if (nnOpenId) { nnOpenId = null; renderNnote(); }
   mode = m;
   if (push) setUrl(cur, m);
   renderMain();
@@ -559,6 +562,7 @@ function confirmLeave() {
 function openConv(id, { push = true, m = null, force = false } = {}) {
   const c = getConv(id);
   if (!c) { goHome({ push, force: true }); return; }
+  if (nnOpenId) { nnOpenId = null; renderNnote(); if (id === cur && (!m || m === mode)) { renderMain(); closeOverlay(); return; } }
   if (id === cur && !m) { closeOverlay(); return; }   // 이미 열린 대화는 그대로 둔다
   if (id !== cur && !force && !confirmLeave()) return;
   const changed = id !== cur;
@@ -574,6 +578,7 @@ function openConv(id, { push = true, m = null, force = false } = {}) {
 
 function goHome({ push = true, force = false } = {}) {
   if (!force && cur && !confirmLeave()) return;
+  if (nnOpenId) { nnOpenId = null; renderNnote(); }
   cur = null;
   mode = null;
   if (push) setUrl(null);
@@ -688,7 +693,7 @@ const curNote = () => (cur && getConv(cur)?.note) || null;
 function noteDirty() { return !!cur && npText.value !== (curNote()?.content || ""); }
 
 function applyNotePanel() {
-  const show = !!(cur && mode);
+  const show = !!(cur && mode && !nnOpenId);
   const wide = mqNoteWide.matches;
   if (!show || wide) npOverlay = false;
   np.hidden = !show;
@@ -1095,7 +1100,6 @@ const nnSource = {
 
 let nn = { status: "loading", items: [] };
 let nnMeta = readJSON(STORE_NN, {});
-let nnOpenId = null;
 const nnGet = (id) => nn.items.find((x) => x.id === id);
 const nnRead = (it) => !!(nnMeta[it.id]?.read_at || it.read_at);
 const nnUsed = (it) => nnMeta[it.id]?.used_in || it.used_in_conversation_id || null;
@@ -1181,61 +1185,62 @@ function insertNnote(it) {
   if (partial) toast(`일부만 추가됨 — 질문창은 최대 ${QMAX}자입니다`);
 }
 
-// 원문 팝업
-let nnReturnFocus = null;
+// NNOTE 수신 항목을 누르면 옆 창(메인 영역)에 원문과 '조치결과 / 물어보기' 선택을 보여 준다
 function openNnDlg(id) {
   const it = nnGet(id);
   if (!it) return;
-  nnOpenId = id; nnReturnFocus = id;
+  nnOpenId = id;
   $("nnDlgTitle").textContent = it.title;
   $("nnDlgTime").textContent = fmtFull(it.received_at);
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
   $("nnDlgBody").textContent = it.body;
   $("nnDlgCopy").textContent = "복사";
-  // 누르면 바로 '조치결과 / 물어보기' 를 고른다 — 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
-  $("nnDlgResultSub").textContent = cur ? "이 대화의 조치결과에 펼쳐 놓고 옆 NOTE에 조치를 적습니다" : "새 조치결과를 만들어 펼쳐 놓고 옆 NOTE에 조치를 적습니다";
-  $("nnDlgInsertSub").textContent = cur ? "이 대화의 질문창에 넣어 이어서 질문합니다" : "새 질문창에 넣어 AI에게 질문합니다";
+  // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
+  const c = cur && getConv(cur);
+  $("nnDlgResultSub").textContent = c ? `'${c.title}' 조치결과에 펼쳐 놓고 옆 NOTE에 조치를 적습니다` : "새 조치결과를 만들어 펼쳐 놓고 옆 NOTE에 조치를 적습니다";
+  $("nnDlgInsertSub").textContent = c ? `'${c.title}' 질문창에 넣어 이어서 질문합니다` : "새 질문창에 넣어 AI에게 질문합니다";
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");
   u.hidden = !uc;
   if (uc) {
-    u.innerHTML = `질문에 사용됨: <a href="?c=${encodeURIComponent(uc.id)}">${esc(uc.title)}</a>`;
-    u.querySelector("a").onclick = (e) => { e.preventDefault(); nnReturnFocus = null; nnDlg.close(); openConv(uc.id, { m: "ask" }); };
+    u.innerHTML = `질문에 사용됨: <a href="?c=${encodeURIComponent(uc.id)}&v=ask">${esc(uc.title)}</a>`;
+    u.querySelector("a").onclick = (e) => { e.preventDefault(); openConv(uc.id, { m: "ask" }); };
   }
   nnSetRead(it);
   renderNnote();
-  nnDlg.showModal();
-  $("nnDlgResult").focus();
+  renderMain();
+  closeOverlay();
+  $("nnDlgResult").focus({ preventScroll: true });
 }
-nnDlg.addEventListener("close", () => {
-  const id = nnReturnFocus;
+function closeNnView() {
+  const id = nnOpenId;
+  if (!id) return;
   nnOpenId = null;
   renderNnote();
-  if (id) nnList.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();   // 닫히면 원래 항목으로 포커스
-});
-nnDlg.addEventListener("click", (e) => { if (e.target === nnDlg || e.target.closest("[data-close]")) nnDlg.close(); });
+  renderMain();
+  nnList.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
+}
+$("nnViewClose").onclick = closeNnView;
 $("nnDlgResult").onclick = () => {
   const id = nnOpenId, it = nnGet(id);
-  nnReturnFocus = null;
-  nnDlg.close();
-  closeOverlay();
-  if (!it) return;
+  nnOpenId = null;
+  renderNnote();
+  if (!it) { renderMain(); return; }
   if (!cur) {   // 홈(새 질문)에서 고르면 이 수신 정보로 새 조치결과를 만든다
     const now = Date.now();
     const c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [] };
     convs.unshift(c);
     saveConvs();
     openConv(c.id, { m: "result", force: true });
-  }
+  } else if (mode !== "result") setMode("result");
+  else renderMain();
   addResultRef("nn", id);
 };
 $("nnDlgInsert").onclick = () => {
   const it = nnGet(nnOpenId);
-  nnReturnFocus = null;
-  nnDlg.close();
-  closeOverlay();
-  if (!it) return;
-  if (cur && mode !== "ask") setMode("ask");
-  insertNnote(it);
+  nnOpenId = null;
+  renderNnote();
+  if (cur && mode !== "ask") setMode("ask"); else renderMain();
+  if (it) insertNnote(it);
 };
 $("nnDlgCopy").onclick = async () => {
   const it = nnGet(nnOpenId);
@@ -1439,7 +1444,8 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (nnDlg.open || commitDlg.open || setDlg.open || missDlg.open) return;   // 팝업은 Esc 로 스스로 닫힌다
+  if (e.key === "Escape" && nnOpenId && !commitDlg.open && !setDlg.open && !missDlg.open && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { closeNnView(); return; }
+  if (commitDlg.open || setDlg.open || missDlg.open) return;   // 팝업은 Esc 로 스스로 닫힌다
   if (e.key === "Escape" && npOverlay) { npOverlay = false; applyNotePanel(); return; }
   if (e.key === "Escape" && document.activeElement === search && search.value) {
     search.value = ""; renderNnote(); renderHistory(); return;

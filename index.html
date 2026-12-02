@@ -129,6 +129,32 @@
       </div>
     </section>
 
+    <section id="nnView" class="nn-view" aria-labelledby="nnDlgTitle" hidden>
+      <div class="nv-top">
+        <span class="nv-kicker"><span class="sec-ico nv-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg></span>NNOTE 수신 정보</span>
+        <button type="button" class="btn" id="nnDlgCopy">복사</button>
+        <button type="button" class="sb-icon" id="nnViewClose" aria-label="닫기" title="닫기 (Esc)">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <h1 id="nnDlgTitle"></h1>
+      <dl class="dlg-meta">
+        <dt>수신 시각</dt><dd id="nnDlgTime"></dd>
+        <dt>출처 장비</dt><dd id="nnDlgDev"></dd>
+      </dl>
+      <div class="dlg-body" id="nnDlgBody" tabindex="0"></div>
+      <p class="dlg-used" id="nnDlgUsed" hidden></p>
+      <div class="nn-choices" role="group" aria-label="이 수신 정보로 할 일">
+        <button type="button" class="choice" id="nnDlgResult">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          <strong>조치결과</strong><span id="nnDlgResultSub"></span>
+        </button>
+        <button type="button" class="choice" id="nnDlgInsert">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
+          <strong>물어보기</strong><span id="nnDlgInsertSub"></span>
+        </button>
+      </div>
+    </section>
     <section id="resultView" class="result-view" hidden></section>
 
     <section id="thread" class="thread" aria-live="polite"></section>
@@ -223,34 +249,6 @@
 </dialog>
 
 <!-- NNOTE 수신 원문 팝업 -->
-<dialog id="nnDlg" class="dlg" aria-labelledby="nnDlgTitle">
-  <div class="dlg-head">
-    <h2 id="nnDlgTitle"></h2>
-    <button type="button" class="sb-icon" data-close aria-label="닫기" title="닫기">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-  <dl class="dlg-meta">
-    <dt>수신 시각</dt><dd id="nnDlgTime"></dd>
-    <dt>출처 장비</dt><dd id="nnDlgDev"></dd>
-  </dl>
-  <div class="dlg-body" id="nnDlgBody" tabindex="0"></div>
-  <p class="dlg-used" id="nnDlgUsed" hidden></p>
-  <div class="nn-choices" role="group" aria-label="이 수신 정보로 할 일">
-    <button type="button" class="choice" id="nnDlgResult">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-      <strong>조치결과</strong><span id="nnDlgResultSub"></span>
-    </button>
-    <button type="button" class="choice" id="nnDlgInsert">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
-      <strong>물어보기</strong><span id="nnDlgInsertSub"></span>
-    </button>
-  </div>
-  <div class="dlg-actions">
-    <button type="button" class="btn" data-close>닫기</button>
-    <button type="button" class="btn" id="nnDlgCopy">복사</button>
-  </div>
-</dialog>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 // NOTE 반영 전 필드 확인 — NNOTE 수신 내용 + NOTE 를 Claude API 로 읽어 이슈 등록 필드를 채우고, 비어 있는 필드를 돌려준다.
 // API 키는 환경 변수 CLAUDE_KEY(로컬은 .env, 배포는 Vercel 환경 변수)에만 둔다 — 코드·화면·저장소에 없음.
 // ANTHROPIC_API_KEY 가 있으면 그것도 쓴다.
-const apiKey = () => process.env.CLAUDE_KEY || process.env.ANTHROPIC_API_KEY;
+// (복사·붙여넣기로 붙는 BOM·공백·따옴표는 떼어 낸다)
+const apiKey = () => String(process.env.CLAUDE_KEY || process.env.ANTHROPIC_API_KEY || "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "");
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
@@ -78,6 +79,8 @@ export default async function handler(req, res) {
     const fields = FIELDS.map(([key, label]) => ({ key, label, value: String(out[key] || "").trim() }));
     res.status(200).json({ fields, missing: fields.filter((f) => !f.value).map((f) => f.label) });
   } catch (err) {
+    // 서버 로그용 — 오류 종류와 메시지만 남긴다(요청 본문·키는 남기지 않는다)
+    console.error("extract-fields failed:", err?.name, err?.status ?? "", String(err?.message || "").slice(0, 500));
     if (err instanceof Anthropic.AuthenticationError) res.status(503).json({ error: "서버 API 키가 올바르지 않습니다" });
     else if (err instanceof Anthropic.RateLimitError) res.status(429).json({ error: "AI 요청이 많습니다. 잠시 후 다시 시도해 주세요" });
     else if (err instanceof Anthropic.APIError) res.status(502).json({ error: `AI 호출 실패(${err.status ?? "연결"})` });

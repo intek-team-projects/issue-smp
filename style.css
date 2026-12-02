@@ -619,3 +619,10 @@ body.np-open .app { margin-right: var(--np-w); }
 .sb-item.qh.active .sb-kind.qh { background: var(--bg); }
 .sb-icon.rail-nn { color: var(--nn); }
 .sb-icon.rail-qh { color: var(--qh); }
+
+/* NNOTE 팝업: 조치결과 / 물어보기 선택 */
+.nn-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px 20px 0; }
+.nn-choices .choice { padding: 14px 16px; gap: 4px; }
+.nn-choices .choice strong { font-size: 15px; }
+.nn-choices .choice span { font-size: 12.5px; }
+@media (max-width: 480px) { .nn-choices { grid-template-columns: 1fr; } }

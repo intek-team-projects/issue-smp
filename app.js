@@ -1139,7 +1139,7 @@ function renderNnote() {
     g.list.map((it) => {
       const read = nnRead(it), used = nnUsed(it);
       const tag = it.model || it.source_device;
-      return `<li class="sb-li"><button type="button" class="sb-item nn${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)} — 클릭: 원문 보기 · 끌어서 질문창에 놓기">
+      return `<li class="sb-li"><button type="button" class="sb-item nn${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)} — 클릭: 조치결과·물어보기 선택 · 끌어서 놓기">
         <span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
@@ -1190,7 +1190,9 @@ function openNnDlg(id) {
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
   $("nnDlgBody").textContent = it.body;
   $("nnDlgCopy").textContent = "복사";
-  $("nnDlgResult").hidden = !(cur && mode === "result");   // 조치결과 화면에서는 끌기 대신 버튼으로도 추가
+  // 누르면 바로 '조치결과 / 물어보기' 를 고른다 — 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
+  $("nnDlgResultSub").textContent = cur ? "이 대화의 조치결과에 펼쳐 놓고 옆 NOTE에 조치를 적습니다" : "새 조치결과를 만들어 펼쳐 놓고 옆 NOTE에 조치를 적습니다";
+  $("nnDlgInsertSub").textContent = cur ? "이 대화의 질문창에 넣어 이어서 질문합니다" : "새 질문창에 넣어 AI에게 질문합니다";
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");
   u.hidden = !uc;
   if (uc) {
@@ -1200,7 +1202,7 @@ function openNnDlg(id) {
   nnSetRead(it);
   renderNnote();
   nnDlg.showModal();
-  $("nnDlgInsert").focus();
+  $("nnDlgResult").focus();
 }
 nnDlg.addEventListener("close", () => {
   const id = nnReturnFocus;
@@ -1210,10 +1212,18 @@ nnDlg.addEventListener("close", () => {
 });
 nnDlg.addEventListener("click", (e) => { if (e.target === nnDlg || e.target.closest("[data-close]")) nnDlg.close(); });
 $("nnDlgResult").onclick = () => {
-  const id = nnOpenId;
+  const id = nnOpenId, it = nnGet(id);
   nnReturnFocus = null;
   nnDlg.close();
   closeOverlay();
+  if (!it) return;
+  if (!cur) {   // 홈(새 질문)에서 고르면 이 수신 정보로 새 조치결과를 만든다
+    const now = Date.now();
+    const c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [] };
+    convs.unshift(c);
+    saveConvs();
+    openConv(c.id, { m: "result", force: true });
+  }
   addResultRef("nn", id);
 };
 $("nnDlgInsert").onclick = () => {
@@ -1221,7 +1231,9 @@ $("nnDlgInsert").onclick = () => {
   nnReturnFocus = null;
   nnDlg.close();
   closeOverlay();
-  if (it) insertNnote(it);
+  if (!it) return;
+  if (cur && mode !== "ask") setMode("ask");
+  insertNnote(it);
 };
 $("nnDlgCopy").onclick = async () => {
   const it = nnGet(nnOpenId);

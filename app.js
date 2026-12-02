@@ -984,10 +984,13 @@ $("setForm").addEventListener("submit", () => { ui.profileName = $("setName").va
 /* ───────── 사이드바: 질문 히스토리 ───────── */
 function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`).join("\n")}`; }
 
+// 질문 히스토리에는 질문해서 답변을 받은 대화만 올린다(NNOTE 조치결과만 만든 기록·답변 전 질문은 제외)
+const asked = (c) => c.turns.length > 0;
 function renderHistory() {
-  $("qhCount").textContent = convs.length ? String(convs.length) : "";
-  if (!convs.length) { qhList.innerHTML = '<li class="sb-state">첫 질문을 시작해 보세요</li>'; return; }
-  const list = convs.slice().sort((a, b) => b.updated_at - a.updated_at).filter((c) => !term() || hit(convText(c)));
+  const all = convs.filter(asked);
+  $("qhCount").textContent = all.length ? String(all.length) : "";
+  if (!all.length) { qhList.innerHTML = '<li class="sb-state">첫 질문을 시작해 보세요</li>'; return; }
+  const list = all.slice().sort((a, b) => b.updated_at - a.updated_at).filter((c) => !term() || hit(convText(c)));
   if (!list.length) { qhList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
   qhList.innerHTML = grouped(list, "updated_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((c) => {

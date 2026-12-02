@@ -1,6 +1,7 @@
 {
   "functions": {
-    "api/extract-fields.js": { "maxDuration": 60 }
+    "api/extract-fields.js": { "maxDuration": 60 },
+    "api/create-jira.js": { "maxDuration": 30 }
   },
   "headers": [
     {

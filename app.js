@@ -758,6 +758,13 @@ function renderNoteState() {
       meta.insertAdjacentHTML("beforeend", `<details class="np-fields"><summary>팝업에서 입력한 추가 정보 ${n.extra_info.length}건</summary><dl>${n.extra_info.map((x) =>
         `<dt>${esc(x.field)}</dt><dd>${esc(x.value)}</dd>`).join("")}</dl></details>`);
     }
+    const j = n.jira || {};
+    const jDone = j.status === "done" && j.version === n.version;
+    meta.insertAdjacentHTML("beforeend", `<div class="np-sync np-jira ${jDone ? "ok" : ""}">${
+      j.status === "sending" ? "Jira 등록 중…"
+      : jDone ? `Jira <a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.key)}</a> 등록됨${j.skipped?.length ? ` · ${esc(j.skipped.join(", "))}는 보기에 없어 설명에만 기록` : ""}`
+      : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>`}</div>`);
+    $("npJiraRetry")?.addEventListener("click", () => pushJira(getConv(cur)));
     $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
   } else {
     meta.innerHTML = "";
@@ -927,7 +934,7 @@ function finishCommit(fields) {
   const n = c.note || { version: 0, history: [] };
   if (n.committed_at) {
     n.history = [...(n.history || []), { version: n.version, content: n.committed_content, committed_at: n.committed_at,
-                                         committed_by: n.committed_by, fields: n.fields, extra_info: n.extra_info }];
+                                         committed_by: n.committed_by, fields: n.fields, extra_info: n.extra_info, jira: n.jira }];
   }
   const extra = Object.entries(p.extras).filter(([, v]) => v).map(([field, value]) => ({ field, value }));
   const now = Date.now();
@@ -939,6 +946,34 @@ function finishCommit(fields) {
   if (cur === c.id) { renderNoteState(); if (mode === "result") renderResult(c); }
   toast(`모든 필드가 맵핑되어 NOTE를 반영했습니다 · v${n.version}`);
   syncNote(c);
+  pushJira(c);
+}
+
+// 모든 필드가 맵핑돼 반영되면 연결된 Jira(TCW · 일반요청)에 이슈를 만든다 — 다시 반영하면 같은 이슈를 고친다
+const JIRA_API = "/api/create-jira";
+async function pushJira(c) {
+  const n = c?.note;
+  if (!n?.committed_at || !n.fields?.length) return;
+  const version = n.version;
+  n.jira = { ...(n.jira || {}), status: "sending", error: "" };
+  if (cur === c.id) renderNoteState();
+  try {
+    const r = await fetch(JIRA_API, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: n.fields, note: n.committed_content, title: c.title, issue_key: n.jira.key || "" }),
+    }).catch(() => { throw new Error("Jira 등록 서버에 연결하지 못했습니다"); });
+    const d = await r.json().catch(() => ({ error: `Jira 등록 서버 응답 오류(${r.status})` }));
+    if (!r.ok || d.error) throw new Error(d.error || `Jira 등록 실패(${r.status})`);
+    if (c.note?.version !== version) return;   // 그 사이 다시 반영됐다
+    c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [] };
+    toast(`Jira ${d.key} ${d.updated ? "이슈를 고쳤습니다" : "이슈를 만들었습니다"}`);
+  } catch (err) {
+    if (c.note?.version !== version) return;
+    c.note.jira = { ...(c.note.jira || {}), status: "error", error: err.message };
+    toast(`${err.message} — NOTE 반영은 저장됐습니다`);
+  }
+  saveConvs();
+  if (cur === c.id) renderNoteState();
 }
 
 async function syncNote(c) {

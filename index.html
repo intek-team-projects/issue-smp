@@ -132,6 +132,9 @@
     <section id="nnView" class="nn-view" aria-labelledby="nnDlgTitle" hidden>
       <div class="nv-top">
         <span class="nv-kicker"><span class="sec-ico nv-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg></span>NNOTE 수신 정보</span>
+        <button type="button" class="btn nv-edit" id="nnEdit" title="내용 편집">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg>편집
+        </button>
         <button type="button" class="btn" id="nnDlgCopy">복사</button>
         <button type="button" class="sb-icon" id="nnViewClose" aria-label="닫기" title="닫기 (Esc)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -143,6 +146,15 @@
         <dt>출처 장비</dt><dd id="nnDlgDev"></dd>
       </dl>
       <div class="dlg-body" id="nnDlgBody" tabindex="0"></div>
+      <div class="nv-editor" id="nnEditor" hidden>
+        <textarea class="rc-edit" id="nnEditText" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false"></textarea>
+        <div class="nv-edit-bar">
+          <span class="nv-edit-help">Ctrl+Enter 저장 · Esc 취소</span>
+          <button type="button" class="btn" id="nnEditCancel">취소</button>
+          <button type="button" class="btn primary" id="nnEditSave">저장</button>
+        </div>
+      </div>
+      <p class="nv-edited" id="nnEdited" hidden>편집된 내용입니다 · <button type="button" class="link-btn" id="nnEditRevert">원문으로 되돌리기</button></p>
       <p class="nv-done" id="nnDone" hidden></p>
       <p class="dlg-used" id="nnDlgUsed" hidden></p>
       <div class="nn-choices" role="group" aria-label="이 수신 정보로 할 일">

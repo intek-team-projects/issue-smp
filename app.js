@@ -481,13 +481,13 @@ function addResultRef(type, id) {
 
 function nnCard(it, id, r) {
   if (!it) return { tag: "NNOTE", title: nn.status === "loading" ? "불러오는 중…" : `${id} (찾을 수 없음)`, meta: "", body: "" };
-  const edited = r?.text != null && r.text !== it.body;
+  const edited = r?.text != null && r.text !== nnBody(it);
   return {
     tag: "NNOTE", title: it.title,
     meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}` +
       `<span class="rc-edited"${edited ? "" : " hidden"}>편집됨 · <button type="button" class="link-btn" data-act="revert">원문으로 되돌리기</button></span>`,
     // 내용을 바로 고칠 수 있다(원문은 그대로 두고 이 조치결과에만 저장 — 반영 시 고친 내용으로 필드를 확인)
-    body: `<textarea class="rc-edit" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false">${esc(r?.text ?? it.body)}</textarea>`,
+    body: `<textarea class="rc-edit" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false">${esc(r?.text ?? nnBody(it))}</textarea>`,
   };
 }
 
@@ -563,13 +563,13 @@ function renderResult(c) {
       ed.addEventListener("input", () => {
         fit();
         r.text = ed.value;
-        mark.hidden = !it || ed.value === it.body;
+        mark.hidden = !it || ed.value === nnBody(it);
         clearTimeout(t);
         t = setTimeout(saveConvs, 400);
       });
       ed.addEventListener("blur", () => { clearTimeout(t); saveConvs(); });
       const rv = sec.querySelector('[data-act="revert"]');
-      if (rv) rv.onclick = () => { if (!it) return; delete r.text; ed.value = it.body; mark.hidden = true; fit(); saveConvs(); };
+      if (rv) rv.onclick = () => { if (!it) return; delete r.text; ed.value = nnBody(it); mark.hidden = true; fit(); saveConvs(); };
     }
   });
 }
@@ -835,7 +835,7 @@ function convNnoteItems(c) {
   const ids = convNnoteIds(c);
   const edited = (id) => (c.result_refs || []).find((r) => r.type === "nn" && r.id === id && r.text != null)?.text;
   return ids.map(nnGet).filter(Boolean).map((it) => ({
-    title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: edited(it.id) ?? it.body,
+    title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: edited(it.id) ?? nnBody(it),
   }));
 }
 // NNOTE 수신 항목 하나에 대응하는 조치결과 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
@@ -1138,6 +1138,8 @@ const nnSource = {
 
 let nn = { status: "loading", items: [] };
 let nnMeta = readJSON(STORE_NN, {});
+// 옆 창에서 편집한 NNOTE 내용(이 브라우저에만 저장, 원문은 그대로) — 없으면 원문
+const nnBody = (it) => nnMeta[it.id]?.body ?? it.body;
 const nnGet = (id) => nn.items.find((x) => x.id === id);
 const nnRead = (it) => !!(nnMeta[it.id]?.read_at || it.read_at);
 const nnUsed = (it) => nnMeta[it.id]?.used_in || it.used_in_conversation_id || null;
@@ -1177,7 +1179,7 @@ function renderNnote() {
     return;
   }
   if (!nn.items.length) { nnList.innerHTML = '<li class="sb-state">아직 수신된 정보가 없습니다</li>'; return; }
-  const items = nn.items.filter((it) => !term() || hit(`${it.title}\n${it.body}\n${it.source_device}\n${it.model}`));
+  const items = nn.items.filter((it) => !term() || hit(`${it.title}\n${nnBody(it)}\n${it.source_device}\n${it.model}`));
   if (!items.length) { nnList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
   nnList.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((it) => {
@@ -1195,7 +1197,7 @@ function renderNnote() {
 
 // 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용)
 const nnHeader = (it) => `[NNOTE · ${it.source_device || "장비 미상"} · ${fmtFull(it.received_at)}]`;
-const nnText = (it) => `${nnHeader(it)}\n${it.body}`;
+const nnText = (it) => `${nnHeader(it)}\n${nnBody(it)}`;
 const composerRefs = new Map();   // 질문창에 넣은 NNOTE 항목 ID → 머리줄(전송 시 남아 있으면 참조로 기록)
 let caret = null;                 // 질문창 마지막 커서 위치(없으면 끝에 넣는다)
 q.addEventListener("blur", () => { caret = q.selectionStart; });
@@ -1231,7 +1233,9 @@ function openNnDlg(id) {
   $("nnDlgTitle").textContent = it.title;
   $("nnDlgTime").textContent = fmtFull(it.received_at);
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
-  $("nnDlgBody").textContent = it.body;
+  $("nnDlgBody").textContent = nnBody(it);
+  setNnEditing(false);
+  $("nnEdited").hidden = nnMeta[id]?.body == null;
   $("nnDlgCopy").textContent = "복사";
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
@@ -1266,6 +1270,7 @@ function closeNnView() {
 }
 $("nnViewClose").onclick = closeNnView;
 $("nnDlgResult").onclick = () => {
+  if (nnEditing && saveNnEdit() === false) return;
   const id = nnOpenId, it = nnGet(id);
   nnOpenId = null;
   renderNnote();
@@ -1288,11 +1293,57 @@ $("nnDlgResult").onclick = () => {
   renderHistory();
 };
 $("nnDlgInsert").onclick = () => {
+  if (nnEditing && saveNnEdit() === false) return;
   const it = nnGet(nnOpenId);
   nnOpenId = null;
   renderNnote();
   if (cur && mode !== "ask") setMode("ask"); else renderMain();
   if (it) insertNnote(it);
+};
+// 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(조치결과·물어보기·반영 필드 확인에 고친 내용이 쓰인다)
+let nnEditing = false;
+function setNnEditing(on) {
+  nnEditing = on;
+  $("nnEditor").hidden = !on;
+  $("nnDlgBody").hidden = on;
+  $("nnEdit").disabled = on;
+  $("nnEdit").setAttribute("aria-pressed", String(on));
+}
+function fitNnEdit() { const t = $("nnEditText"); t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; }
+$("nnEdit").onclick = () => {
+  const it = nnGet(nnOpenId);
+  if (!it) return;
+  $("nnEditText").value = nnBody(it);
+  setNnEditing(true);
+  fitNnEdit();
+  $("nnEditText").focus();
+};
+function saveNnEdit() {
+  const id = nnOpenId, it = nnGet(id);
+  if (!it || !nnEditing) return;
+  const v = $("nnEditText").value;
+  if (!v.trim()) { toast("내용이 비어 있습니다"); $("nnEditText").focus(); return false; }
+  nnMark(id, { body: v === it.body ? undefined : v });
+  $("nnDlgBody").textContent = nnBody(it);
+  $("nnEdited").hidden = nnMeta[id]?.body == null;
+  setNnEditing(false);
+  toast("NNOTE 내용을 저장했습니다");
+  return true;
+}
+$("nnEditSave").onclick = saveNnEdit;
+$("nnEditCancel").onclick = () => { setNnEditing(false); $("nnEdit").focus(); };
+$("nnEditText").addEventListener("input", fitNnEdit);
+$("nnEditText").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNnEdit(); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setNnEditing(false); $("nnEdit").focus(); }
+});
+$("nnEditRevert").onclick = () => {
+  const id = nnOpenId, it = nnGet(id);
+  if (!it || !confirm("편집한 내용을 버리고 원문으로 되돌릴까요?")) return;
+  nnMark(id, { body: undefined });
+  $("nnDlgBody").textContent = it.body;
+  $("nnEdited").hidden = true;
+  setNnEditing(false);
 };
 $("nnDlgCopy").onclick = async () => {
   const it = nnGet(nnOpenId);

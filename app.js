@@ -1244,7 +1244,7 @@ function openNnDlg(id) {
   const c = cur && getConv(cur);
   const rc = nnResultConv(id);
   $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 조치결과를 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 조치결과를 만들고 옆 NOTE에 조치를 적습니다";
-  $("nnDlgInsertSub").textContent = c ? `'${c.title}' 질문창에 넣어 이어서 질문합니다` : "새 질문창에 넣어 AI에게 질문합니다";
+  $("nnDlgInsertSub").textContent = rc?.turns.length ? `이 수신 정보로 했던 질문 ${rc.turns.length}건을 열어 이어서 질문합니다` : "이 수신 정보를 질문창에 넣어 AI에게 질문합니다";
   const dc = nnDoneConv(id), dn = $("nnDone");
   dn.hidden = !dc;
   if (dc) {
@@ -1297,11 +1297,27 @@ $("nnDlgResult").onclick = () => {
 };
 $("nnDlgInsert").onclick = () => {
   if (nnEditing && saveNnEdit() === false) return;
-  const it = nnGet(nnOpenId);
+  const id = nnOpenId, it = nnGet(id);
   nnOpenId = null;
   renderNnote();
-  if (cur && mode !== "ask") setMode("ask"); else renderMain();
-  if (it) insertNnote(it);
+  if (!it) { renderMain(); return; }
+  // 물어보기도 수신 항목별로 따로 — 다른 항목·이전 대화에 이어 붙이지 않고 이 항목의 기록(조치결과와 같은 기록)에서 묻는다
+  let c = nnResultConv(id);
+  if (!c) {
+    const now = Date.now();
+    c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [], nn_origin: id };
+    convs.unshift(c);
+    saveConvs();
+  }
+  if (c.id === cur) { if (mode !== "ask") setMode("ask"); else renderMain(); }
+  else openConv(c.id, { m: "ask" });      // 저장하지 않은 NOTE 가 있으면 먼저 묻는다
+  if (cur !== c.id) { renderMain(); return; }   // 이동을 취소하면 그대로
+  nnSetRead(it);
+  if (!c.turns.length && !jobs.has(c.id)) {
+    // 첫 질문: 이전 대화에서 남은 질문창 내용을 비우고 이 항목만 넣는다
+    q.value = ""; composerRefs.clear(); caret = null;
+    insertNnote(it);
+  } else q.focus();
 };
 // 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(조치결과·물어보기·반영 필드 확인에 고친 내용이 쓰인다)
 let nnEditing = false;

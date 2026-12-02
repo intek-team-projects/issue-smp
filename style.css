@@ -650,3 +650,13 @@ body.np-open .app { margin-right: var(--np-w); }
 .sb-li + .sb-li .sb-item.nn.done { margin-top: 2px; }
 .nv-done { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--nn-done-soft); color: var(--nn-done); font-size: 13px; font-weight: 600; }
 .nv-done a { color: inherit; }
+
+/* 조치결과의 NNOTE 내용 — 바로 편집 */
+.rc-edit {
+  display: block; width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; overflow: hidden;
+}
+.rc-edit:hover { border-color: color-mix(in srgb, var(--nn) 35%, var(--line)); }
+.rc-edit:focus { outline: 0; border-color: var(--nn); background: var(--bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--nn) 18%, transparent); }
+.rc-edited { color: var(--nn); font-weight: 600; }
+.rc-edited .link-btn { color: inherit; font-weight: 600; font-size: inherit; }

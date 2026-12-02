@@ -146,7 +146,7 @@ function saveConvs() {
   convs.sort((a, b) => b.updated_at - a.updated_at);
   writeJSON(STORE_CONV, convs.slice(0, MAX_CONVS).map((c) => ({
     id: c.id, title: c.title, created_at: c.created_at, updated_at: c.updated_at, unseen: !!c.unseen, turns: c.turns.slice(-MAX_TURNS),
-    note: c.note || null, result_refs: c.result_refs || [],
+    note: c.note || null, result_refs: c.result_refs || [], nn_origin: c.nn_origin || null,
   })));
 }
 const getConv = (id) => convs.find((c) => c.id === id);
@@ -479,12 +479,15 @@ function addResultRef(type, id) {
   rvEl.querySelector(`.rc[data-type="${type}"][data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function nnCard(it, id) {
+function nnCard(it, id, r) {
   if (!it) return { tag: "NNOTE", title: nn.status === "loading" ? "불러오는 중…" : `${id} (찾을 수 없음)`, meta: "", body: "" };
+  const edited = r?.text != null && r.text !== it.body;
   return {
     tag: "NNOTE", title: it.title,
-    meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}`,
-    body: `<div class="rc-text">${esc(it.body)}</div>`,
+    meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}` +
+      `<span class="rc-edited"${edited ? "" : " hidden"}>편집됨 · <button type="button" class="link-btn" data-act="revert">원문으로 되돌리기</button></span>`,
+    // 내용을 바로 고칠 수 있다(원문은 그대로 두고 이 조치결과에만 저장 — 반영 시 고친 내용으로 필드를 확인)
+    body: `<textarea class="rc-edit" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false">${esc(r?.text ?? it.body)}</textarea>`,
   };
 }
 
@@ -503,7 +506,7 @@ function renderResult(c) {
   const refs = c.result_refs || [];
   rvEl.innerHTML = `
     ${refs.map((r, k) => {
-      const card = r.type === "nn" ? nnCard(nnGet(r.id), r.id) : convCard(getConv(r.id), r.id);
+      const card = r.type === "nn" ? nnCard(nnGet(r.id), r.id, r) : convCard(getConv(r.id), r.id);
       return `<section class="rc${r.open ? " open" : ""}" data-type="${r.type}" data-id="${esc(r.id)}" data-k="${k}">
         <div class="rc-head">
           <button type="button" class="rc-toggle" aria-expanded="${!!r.open}">${CHEV}<span class="rc-tag ${r.type}">${card.tag}</span><span class="rc-title">${esc(card.title)}</span></button>
@@ -517,7 +520,7 @@ function renderResult(c) {
         <div class="rc-body"${r.open ? "" : " hidden"}>${card.body}</div>
       </section>`;
     }).join("")}
-    <div class="rv-drop${refs.length ? "" : " empty"}">
+    <div class="rv-drop${refs.length ? "" : " empty"}"${c.nn_origin && refs.length ? " hidden" : ""}>
       <svg viewBox="0 0 24 24" width="${refs.length ? 18 : 28}" height="${refs.length ? 18 : 28}" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       <div><strong>${refs.length ? "더 끌어 놓기" : "왼쪽 기록을 여기로 끌어 놓으세요"}</strong>
       ${refs.length ? "" : "<span>NNOTE 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '조치결과에 추가'를 쓰세요.</span>"}</div>
@@ -548,9 +551,26 @@ function renderResult(c) {
       renderResult(c);
     };
     const quote = sec.querySelector('[data-act="quote"]');
-    if (quote) quote.onclick = () => { const it = nnGet(r.id); if (it) { if (!mqNoteWide.matches) { npOverlay = true; applyNotePanel(); } insertNnoteIntoNote(it); } };
+    if (quote) quote.onclick = () => { const it = nnGet(r.id); if (it) { if (!mqNoteWide.matches) { npOverlay = true; applyNotePanel(); } insertNnoteIntoNote(r.text != null ? { ...it, body: r.text } : it); } };
     const open = sec.querySelector('[data-act="open"]');
     if (open) open.onclick = () => openConv(r.id, { m: "ask" });
+    const ed = sec.querySelector(".rc-edit");
+    if (ed) {
+      const it = nnGet(r.id), mark = sec.querySelector(".rc-edited");
+      const fit = () => { ed.style.height = "auto"; ed.style.height = `${ed.scrollHeight + 2}px`; };
+      requestAnimationFrame(fit);
+      let t = null;
+      ed.addEventListener("input", () => {
+        fit();
+        r.text = ed.value;
+        mark.hidden = !it || ed.value === it.body;
+        clearTimeout(t);
+        t = setTimeout(saveConvs, 400);
+      });
+      ed.addEventListener("blur", () => { clearTimeout(t); saveConvs(); });
+      const rv = sec.querySelector('[data-act="revert"]');
+      if (rv) rv.onclick = () => { if (!it) return; delete r.text; ed.value = it.body; mark.hidden = true; fit(); saveConvs(); };
+    }
   });
 }
 
@@ -813,10 +833,13 @@ function nnDoneConv(id) {
 }
 function convNnoteItems(c) {
   const ids = convNnoteIds(c);
+  const edited = (id) => (c.result_refs || []).find((r) => r.type === "nn" && r.id === id && r.text != null)?.text;
   return ids.map(nnGet).filter(Boolean).map((it) => ({
-    title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: it.body,
+    title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: edited(it.id) ?? it.body,
   }));
 }
+// NNOTE 수신 항목 하나에 대응하는 조치결과 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
+const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv(id);
 
 async function checkFields(p) {
   const c = getConv(p.convId);
@@ -1212,14 +1235,14 @@ function openNnDlg(id) {
   $("nnDlgCopy").textContent = "복사";
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
-  $("nnDlgResultSub").textContent = c ? `'${c.title}' 조치결과에 펼쳐 놓고 옆 NOTE에 조치를 적습니다` : "새 조치결과를 만들어 펼쳐 놓고 옆 NOTE에 조치를 적습니다";
+  const rc = nnResultConv(id);
+  $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 조치결과를 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 조치결과를 만들고 옆 NOTE에 조치를 적습니다";
   $("nnDlgInsertSub").textContent = c ? `'${c.title}' 질문창에 넣어 이어서 질문합니다` : "새 질문창에 넣어 AI에게 질문합니다";
   const dc = nnDoneConv(id), dn = $("nnDone");
   dn.hidden = !dc;
   if (dc) {
     dn.innerHTML = `<span class="sb-done">완료</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
     dn.querySelector("a").onclick = (e) => { e.preventDefault(); openConv(dc.id, { m: "result" }); };
-    if (!c) $("nnDlgResultSub").textContent = `반영했던 '${dc.title}' 조치결과를 열어 NOTE를 고쳐 다시 반영합니다`;
   }
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");
   u.hidden = !uc;
@@ -1247,17 +1270,22 @@ $("nnDlgResult").onclick = () => {
   nnOpenId = null;
   renderNnote();
   if (!it) { renderMain(); return; }
-  const dc = !cur && nnDoneConv(id);
-  if (dc) openConv(dc.id, { m: "result", force: true });   // 반영 완료된 항목: 반영했던 조치결과를 열어 다시 반영
-  else if (!cur) {   // 홈(새 질문)에서 고르면 이 수신 정보로 새 조치결과를 만든다
+  // 조치결과에는 누른 NNOTE 내용만 보여 준다(다른 항목이 쌓이지 않게 수신 항목마다 자기 조치결과 기록을 쓴다)
+  let c = nnResultConv(id);
+  if (!c) {
     const now = Date.now();
-    const c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [] };
+    c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [], nn_origin: id };
     convs.unshift(c);
-    saveConvs();
-    openConv(c.id, { m: "result", force: true });
-  } else if (mode !== "result") setMode("result");
-  else renderMain();
-  addResultRef("nn", id);
+  }
+  const prev = (c.result_refs || []).find((r) => r.type === "nn" && r.id === id);
+  c.result_refs = [{ type: "nn", id, open: true, ...(prev?.text != null ? { text: prev.text } : {}) }];
+  if (!c.nn_origin) c.nn_origin = id;
+  saveConvs();
+  if (c.id === cur) { if (mode !== "result") setMode("result"); else renderMain(); }
+  else openConv(c.id, { m: "result" });   // 저장하지 않은 NOTE 가 있으면 먼저 묻는다
+  if (cur !== c.id) renderMain();          // 이동을 취소하면 원래 화면으로
+  nnSetRead(it);
+  renderHistory();
 };
 $("nnDlgInsert").onclick = () => {
   const it = nnGet(nnOpenId);

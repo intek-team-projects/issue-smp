@@ -1,5 +1,7 @@
 // NOTE 반영 전 필드 확인 — NNOTE 수신 내용 + NOTE 를 Claude API 로 읽어 이슈 등록 필드를 채우고, 비어 있는 필드를 돌려준다.
-// API 키는 Vercel 환경 변수 ANTHROPIC_API_KEY 에만 둔다(코드·화면에 없음).
+// API 키는 환경 변수 CLAUDE_KEY(로컬은 .env, 배포는 Vercel 환경 변수)에만 둔다 — 코드·화면·저장소에 없음.
+// ANTHROPIC_API_KEY 가 있으면 그것도 쓴다.
+const apiKey = () => process.env.CLAUDE_KEY || process.env.ANTHROPIC_API_KEY;
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
@@ -49,7 +51,7 @@ export default async function handler(req, res) {
   if (origin && origin !== `https://${req.headers.host}` && !/^http:\/\/localhost(:\d+)?$/.test(origin)) {
     res.status(403).json({ error: "허용되지 않은 요청입니다" }); return;
   }
-  if (!process.env.ANTHROPIC_API_KEY) { res.status(503).json({ error: "AI 필드 확인이 아직 설정되지 않았습니다(서버 API 키 없음)" }); return; }
+  if (!apiKey()) { res.status(503).json({ error: "AI 필드 확인이 아직 설정되지 않았습니다(서버 API 키 없음)" }); return; }
 
   const body = typeof req.body === "string" ? safeJson(req.body) : req.body;
   const note = String(body?.note || "").trim();
@@ -59,7 +61,7 @@ export default async function handler(req, res) {
   const input = `<nnote>\n${nnText || "(없음)"}\n</nnote>\n\n<note>\n${note}\n</note>`;
   if (input.length > MAX_CHARS) { res.status(413).json({ error: "내용이 너무 깁니다. NOTE를 줄여 주세요" }); return; }
 
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: apiKey() });
   try {
     const msg = await client.beta.messages.parse({
       model: "claude-opus-5-5",

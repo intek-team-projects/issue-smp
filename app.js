@@ -1640,7 +1640,7 @@ const start = urlState();
 if (start.id && getConv(start.id)) openConv(start.id, { push: false, m: start.m, force: true });
 else { if (start.id) setUrl(null, null, true); renderMain(); }
 loadNnote();
-loadTrip();
+// loadTrip();   // 출장 수신 정보: 당분간 쓰지 않음(index.html 의 secTr·rail-tr 도 hidden)
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
   if (nn.items.some((x) => x.id === it.id)) return;
   nn.items.unshift(it);

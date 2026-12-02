@@ -30,7 +30,8 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadge"></span>
     </button>
-    <button type="button" class="sb-icon rail-tr" data-rail="tr" title="출장 수신 정보" aria-label="출장 수신 정보">
+    <!-- 출장 수신 정보: 당분간 쓰지 않아 숨김(다시 쓰려면 hidden 을 빼고 app.js 의 loadTrip() 주석을 푼다) -->
+    <button type="button" class="sb-icon rail-tr" data-rail="tr" hidden title="출장 수신 정보" aria-label="출장 수신 정보">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h13A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12.5h16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadgeTr"></span>
     </button>
@@ -70,7 +71,8 @@
         </button>
         <ul class="sb-list" id="nnList" aria-label="NNOTE 수신 정보"></ul>
       </section>
-      <section class="sb-sec" id="secTr">
+      <!-- 출장 수신 정보: 당분간 쓰지 않아 숨김 -->
+      <section class="sb-sec" id="secTr" hidden>
         <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="trList">
           <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
           <span class="sec-ico"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h13A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12.5h16" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg></span>
@@ -196,7 +198,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </button>
     </form>
-    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE·출장 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
+    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
   </footer>
 </div>
 

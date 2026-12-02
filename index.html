@@ -26,11 +26,11 @@
     <button type="button" class="sb-icon" data-rail="search" title="검색" aria-label="검색">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
-    <button type="button" class="sb-icon" data-rail="nn" title="NNOTE 수신 정보" aria-label="NNOTE 수신 정보">
+    <button type="button" class="sb-icon rail-nn" data-rail="nn" title="NNOTE 수신 정보" aria-label="NNOTE 수신 정보">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadge"></span>
     </button>
-    <button type="button" class="sb-icon" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
+    <button type="button" class="sb-icon rail-qh" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
     </button>
     <button type="button" class="prof-ini rail-prof" id="railProf" data-rail="settings" title="설정" aria-label="사용자 설정"></button>
@@ -59,7 +59,8 @@
       <section class="sb-sec" id="secNn">
         <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="nnList">
           <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-          <span>NNOTE 수신 정보</span>
+          <span class="sec-ico"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg></span>
+          <span class="sec-txt"><span class="sec-name">NNOTE 수신 정보</span><span class="sec-desc">장비에서 받은 증상 메시지</span></span>
           <span class="sb-badge" id="nnBadge" aria-label="읽지 않은 수신"></span>
           <span class="sb-demo" id="nnDemo" title="NNOTE 연동 전 화면 확인용 합성 데이터입니다" hidden>데모</span>
         </button>
@@ -68,7 +69,9 @@
       <section class="sb-sec" id="secQh">
         <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="qhList">
           <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-          <span>질문 히스토리</span>
+          <span class="sec-ico"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg></span>
+          <span class="sec-txt"><span class="sec-name">질문 히스토리</span><span class="sec-desc">내가 AI에게 한 질문·답변</span></span>
+          <span class="sec-count" id="qhCount" aria-label="질문 수"></span>
         </button>
         <ul class="sb-list" id="qhList" aria-label="질문 히스토리"></ul>
       </section>

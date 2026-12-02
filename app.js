@@ -62,6 +62,8 @@ const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome")
 const nnList = $("nnList"), qhList = $("qhList"), search = $("sbSearch"), nnDlg = $("nnDlg");
 
 const ICON = {
+  nnItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
+  qhItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
   copy: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 15V5a2 2 0 0 1 2-2h8" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12l5 5 9-10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
@@ -940,6 +942,7 @@ $("setForm").addEventListener("submit", () => { ui.profileName = $("setName").va
 function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`).join("\n")}`; }
 
 function renderHistory() {
+  $("qhCount").textContent = convs.length ? String(convs.length) : "";
   if (!convs.length) { qhList.innerHTML = '<li class="sb-state">첫 질문을 시작해 보세요</li>'; return; }
   const list = convs.slice().sort((a, b) => b.updated_at - a.updated_at).filter((c) => !term() || hit(convText(c)));
   if (!list.length) { qhList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
@@ -949,7 +952,7 @@ function renderHistory() {
       const status = jobs.has(c.id) ? '<span class="sb-spin" role="img" aria-label="답변 생성 중" title="답변 생성 중"></span>'
         : c.unseen ? '<span class="sb-status" title="새 답변이 완료됐어요">완료</span>' : "";
       return `<li class="sb-li qh"><a class="sb-item qh${on ? " active" : ""}" draggable="false" href="?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)}">
-        <span class="sb-main"><span class="sb-title">${esc(c.title)}</span></span>${status}</a>
+        <span class="sb-kind qh" aria-hidden="true">${ICON.qhItem}</span><span class="sb-main"><span class="sb-title">${esc(c.title)}</span></span>${status}</a>
         <button type="button" class="sb-more" data-id="${esc(c.id)}" aria-label="${esc(c.title)} 메뉴" aria-haspopup="menu" aria-expanded="false">${ICON.dots}</button></li>`;
     }).join("")).join("");
 }
@@ -1137,7 +1140,7 @@ function renderNnote() {
       const read = nnRead(it), used = nnUsed(it);
       const tag = it.model || it.source_device;
       return `<li class="sb-li"><button type="button" class="sb-item nn${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)} — 클릭: 원문 보기 · 끌어서 질문창에 놓기">
-        <span class="sb-dot${read ? " off" : ""}" aria-hidden="true"></span>
+        <span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}

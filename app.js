@@ -2,7 +2,7 @@
 const BASE = "https://issue.intekplus.dev/demo/api";
 // NNOTE 수신 API — 수신 방식(Push 웹훅/Pull 폴링)과 페이로드는 PRD 8장 미결 사항이다.
 // 비어 있으면 화면 확인용 데모 수신 데이터(합성)를 보여 준다. 주소를 넣으면 vercel.json 의 connect-src 에도 추가해야 한다.
-const NNOTE_API = "";
+const NNOTE_API = "https://xnotes.intekplus.dev";
 const MAX_HISTORY = 8;   // 서버가 받는 대화 길이(최근 8개 메시지)
 const QMAX = 500;        // 질문창 최대 길이(textarea maxlength 와 같다)
 const MAX_CONVS = 50, MAX_TURNS = 30;
@@ -10,6 +10,7 @@ const MAX_CONVS = 50, MAX_TURNS = 30;
 const STORE_OLD = "issue-rag-thread-v1";   // 예전 단일 대화(처음 한 번 질문 히스토리로 옮긴다)
 const STORE_CONV = "issue-rag-convs-v1";   // 질문 히스토리
 const STORE_NN = "issue-rag-nnote-v1";     // NNOTE 항목별 읽음·사용 상태
+const STORE_TR = "issue-rag-tripnote-v1";   // 출장 수신 항목별 읽음·사용 상태
 const STORE_UI = "issue-rag-ui-v1";        // 사이드바 접힘·섹션 접힘
 
 // 첫 화면 추천 질문 — 새로고침마다 유형별 2개씩 무작위로 보여 준다.
@@ -59,7 +60,7 @@ const TOOL_NAMES = { issue_search_similar: "유사 사례 검색", issue_aggrega
 
 const $ = (id) => document.getElementById(id);
 const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome"), composer = $("f");
-const nnList = $("nnList"), qhList = $("qhList"), search = $("sbSearch");
+const nnList = $("nnList"), trList = $("trList"), qhList = $("qhList"), search = $("sbSearch");
 
 const ICON = {
   nnItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
@@ -1141,20 +1142,36 @@ const nnSource = {
 
 let nn = { status: "loading", items: [] };
 let nnMeta = readJSON(STORE_NN, {});
-// 옆 창에서 편집한 NNOTE 내용(이 브라우저에만 저장, 원문은 그대로) — 없으면 원문
-const nnBody = (it) => nnMeta[it.id]?.body ?? it.body;
-const nnGet = (id) => nn.items.find((x) => x.id === id);
-const nnRead = (it) => !!(nnMeta[it.id]?.read_at || it.read_at);
-const nnUsed = (it) => nnMeta[it.id]?.used_in || it.used_in_conversation_id || null;
+// 출장 수신 정보 — 개인 Jira 최근 7일 업무일지(GET /tripnote · PATCH /tripnote/{id}/read). 항목 id 는 "trip-" 머리말, 나머지 동작은 NNOTE 와 같다
+const trSource = {
+  async list() {
+    const r = await fetch(`${NNOTE_API}/tripnote`, { credentials: "include" });
+    if (!r.ok) throw new Error(String(r.status));
+    return ((await r.json()).items || []).map(normNn);
+  },
+  markRead(id) {
+    fetch(`${NNOTE_API}/tripnote/${encodeURIComponent(id)}/read`, { method: "PATCH", credentials: "include" }).catch(() => {});
+  },
+};
+let tr = { status: "loading", items: [] };
+let trMeta = readJSON(STORE_TR, {});
+const isTr = (id) => String(id).startsWith("trip-");
+const metaOf = (id) => (isTr(id) ? trMeta : nnMeta);
+// 옆 창에서 편집한 수신 내용(이 브라우저에만 저장, 원문은 그대로) — 없으면 원문
+const nnBody = (it) => metaOf(it.id)[it.id]?.body ?? it.body;
+const nnGet = (id) => (isTr(id) ? tr : nn).items.find((x) => x.id === id);
+const nnRead = (it) => !!(metaOf(it.id)[it.id]?.read_at || it.read_at);
+const nnUsed = (it) => metaOf(it.id)[it.id]?.used_in || it.used_in_conversation_id || null;
 function nnMark(id, patch) {
-  nnMeta[id] = { ...(nnMeta[id] || {}), ...patch };
-  writeJSON(STORE_NN, nnMeta);
+  const m = metaOf(id);
+  m[id] = { ...(m[id] || {}), ...patch };
+  writeJSON(isTr(id) ? STORE_TR : STORE_NN, m);
   renderNnote();
 }
 function nnSetRead(it) {
   if (nnRead(it)) return;
   nnMark(it.id, { read_at: Date.now() });
-  nnSource.markRead(it.id);
+  (isTr(it.id) ? trSource : nnSource).markRead(it.id);
 }
 
 async function loadNnote() {
@@ -1170,21 +1187,40 @@ async function loadNnote() {
   renderNnote();
 }
 
+async function loadTrip() {
+  tr = { status: "loading", items: [] };
+  renderNnote();
+  try {
+    const items = await trSource.list();
+    tr = { status: "ok", items: items.sort((a, b) => b.received_at - a.received_at) };
+  } catch {
+    tr = { status: "error", items: [] };
+  }
+  renderNnote();
+}
+
 const SKEL = '<li class="sb-skel" aria-hidden="true"><i></i><i></i><i></i></li>';
 function renderNnote() {
   $("nnDemo").hidden = !nnSource.demo;
-  const unread = nn.items.filter((it) => !nnRead(it)).length;
-  $("nnBadge").textContent = $("railBadge").textContent = unread ? String(unread) : "";
-  if (nn.status === "loading") { nnList.innerHTML = SKEL; return; }
-  if (nn.status === "error") {
-    nnList.innerHTML = '<li class="sb-state">수신 정보를 불러오지 못했습니다 · <button type="button" class="link-btn">다시 시도</button></li>';
-    nnList.querySelector("button").onclick = loadNnote;
+  const unreadNn = nn.items.filter((it) => !nnRead(it)).length, unreadTr = tr.items.filter((it) => !nnRead(it)).length;
+  $("nnBadge").textContent = unreadNn ? String(unreadNn) : "";
+  $("trBadge").textContent = unreadTr ? String(unreadTr) : "";
+  $("railBadge").textContent = unreadNn ? String(unreadNn) : "";
+  $("railBadgeTr").textContent = unreadTr ? String(unreadTr) : "";
+  renderFeed(nnList, nn, loadNnote, "아직 수신된 정보가 없습니다");
+  renderFeed(trList, tr, loadTrip, "최근 일주일 출장 일지가 없습니다");
+}
+function renderFeed(list, st, reload, emptyText) {
+  if (st.status === "loading") { list.innerHTML = SKEL; return; }
+  if (st.status === "error") {
+    list.innerHTML = '<li class="sb-state">수신 정보를 불러오지 못했습니다 · <button type="button" class="link-btn">다시 시도</button></li>';
+    list.querySelector("button").onclick = reload;
     return;
   }
-  if (!nn.items.length) { nnList.innerHTML = '<li class="sb-state">아직 수신된 정보가 없습니다</li>'; return; }
-  const items = nn.items.filter((it) => !term() || hit(`${it.title}\n${nnBody(it)}\n${it.source_device}\n${it.model}`));
-  if (!items.length) { nnList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
-  nnList.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
+  if (!st.items.length) { list.innerHTML = `<li class="sb-state">${emptyText}</li>`; return; }
+  const items = st.items.filter((it) => !term() || hit(`${it.title}\n${nnBody(it)}\n${it.source_device}\n${it.model}`));
+  if (!items.length) { list.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
+  list.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((it) => {
       const read = nnRead(it), used = nnUsed(it), done = nnDoneConv(it.id);
       const tag = it.model || it.source_device;
@@ -1198,8 +1234,8 @@ function renderNnote() {
     }).join("")).join("");
 }
 
-// 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용)
-const nnHeader = (it) => `[NNOTE · ${it.source_device || "장비 미상"} · ${fmtFull(it.received_at)}]`;
+// 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용). 출장 일지는 [출장 · 출장 제목 · 시각]
+const nnHeader = (it) => `[${isTr(it.id) ? "출장" : "NNOTE"} · ${it.source_device || (isTr(it.id) ? "출장 미상" : "장비 미상")} · ${fmtFull(it.received_at)}]`;
 const nnText = (it) => `${nnHeader(it)}\n${nnBody(it)}`;
 const composerRefs = new Map();   // 질문창에 넣은 NNOTE 항목 ID → 머리줄(전송 시 남아 있으면 참조로 기록)
 let caret = null;                 // 질문창 마지막 커서 위치(없으면 끝에 넣는다)
@@ -1235,10 +1271,11 @@ function openNnDlg(id) {
   nnOpenId = id;
   $("nnDlgTitle").textContent = it.title;
   $("nnDlgTime").textContent = fmtFull(it.received_at);
+  $("nnDlgDevLbl").textContent = isTr(id) ? "출장" : "출처 장비";
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
   $("nnDlgBody").textContent = nnBody(it);
   setNnEditing(false);
-  $("nnEdited").hidden = nnMeta[id]?.body == null;
+  $("nnEdited").hidden = metaOf(id)[id]?.body == null;
   $("nnDlgCopy").textContent = "복사";
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
@@ -1344,7 +1381,7 @@ function saveNnEdit() {
   if (!v.trim()) { toast("내용이 비어 있습니다"); $("nnEditText").focus(); return false; }
   nnMark(id, { body: v === it.body ? undefined : v });
   $("nnDlgBody").textContent = nnBody(it);
-  $("nnEdited").hidden = nnMeta[id]?.body == null;
+  $("nnEdited").hidden = metaOf(id)[id]?.body == null;
   setNnEditing(false);
   toast("NNOTE 내용을 저장했습니다");
   return true;
@@ -1400,7 +1437,7 @@ function dragStart(kind, e) {
   if (!btn || e.button !== 0 || e.pointerType !== "mouse") return;
   drag = { kind, id: btn.dataset.id, x: e.clientX, y: e.clientY, started: false, btn, pid: e.pointerId };
 }
-nnList.addEventListener("pointerdown", (e) => dragStart("nn", e));
+[nnList, trList].forEach((l) => l.addEventListener("pointerdown", (e) => dragStart("nn", e)));
 qhList.addEventListener("pointerdown", (e) => { if (!e.target.closest(".sb-more")) dragStart("qh", e); });
 qhList.addEventListener("dragstart", (e) => e.preventDefault());   // 링크의 브라우저 기본 끌기 대신 위 방식으로
 window.addEventListener("pointermove", (e) => {
@@ -1429,7 +1466,8 @@ window.addEventListener("pointerup", (e) => {
   endDrag();
   const t = d.targets.find((x) => inside(x.el, e));   // 놓을 곳 밖이면 아무 변화 없음
   if (t) t.put(d.id);
-});// NOTE 입력란 인용 — 커서 위치(없으면 끝)에 줄바꿈 후 넣는다
+});
+// NOTE 입력란 인용 — 커서 위치(없으면 끝)에 줄바꿈 후 넣는다
 let npCaret = null;
 npText.addEventListener("blur", () => { npCaret = npText.selectionStart; });
 function insertNnoteIntoNote(it) {
@@ -1449,15 +1487,16 @@ function insertNnoteIntoNote(it) {
   npCaret = end;
   nnSetRead(it);
   renderNoteState();
-}window.addEventListener("pointercancel", () => { if (drag?.started) endDrag(); drag = null; });
-nnList.addEventListener("click", (e) => {
+}
+window.addEventListener("pointercancel", () => { if (drag?.started) endDrag(); drag = null; });
+[nnList, trList].forEach((l) => l.addEventListener("click", (e) => {
   const btn = e.target.closest(".sb-item.nn");
   if (!btn || suppressClick) return;
   openNnDlg(btn.dataset.id);
-});
+}));
 
 /* ───────── 사이드바 공통: 접기·섹션·검색·키보드 ───────── */
-let ui = Object.assign({ collapsed: false, nnClosed: false, qhClosed: false }, readJSON(STORE_UI, {}));
+let ui = Object.assign({ collapsed: false, nnClosed: false, trClosed: false, qhClosed: false }, readJSON(STORE_UI, {}));
 const saveUi = () => writeJSON(STORE_UI, ui);
 const mqNarrow = window.matchMedia("(max-width: 1023px)");
 let overlayOpen = false;
@@ -1477,13 +1516,14 @@ $("sbScrim").onclick = collapseSb;
 mqNarrow.addEventListener("change", applySb);
 
 function applySections() {
-  [["secNn", "nnClosed"], ["secQh", "qhClosed"]].forEach(([id, k]) => {
+  [["secNn", "nnClosed"], ["secTr", "trClosed"], ["secQh", "qhClosed"]].forEach(([id, k]) => {
     const s = $(id);
     s.classList.toggle("closed", !!ui[k]);
     s.querySelector(".sb-sec-head").setAttribute("aria-expanded", String(!ui[k]));
   });
 }
 $("secNn").querySelector(".sb-sec-head").onclick = () => { ui.nnClosed = !ui.nnClosed; saveUi(); applySections(); };
+$("secTr").querySelector(".sb-sec-head").onclick = () => { ui.trClosed = !ui.trClosed; saveUi(); applySections(); };
 $("secQh").querySelector(".sb-sec-head").onclick = () => { ui.qhClosed = !ui.qhClosed; saveUi(); applySections(); };
 
 document.querySelector(".sb-rail").addEventListener("click", (e) => {
@@ -1494,9 +1534,9 @@ document.querySelector(".sb-rail").addEventListener("click", (e) => {
   if (a === "settings") { openSettings(); return; }
   expandSb();
   if (a === "search") search.focus();
-  if (a === "nn" || a === "qh") {
-    ui[a === "nn" ? "nnClosed" : "qhClosed"] = false; saveUi(); applySections();
-    (a === "nn" ? nnList : qhList).querySelector(".sb-item")?.focus();
+  if (a === "nn" || a === "tr" || a === "qh") {
+    ui[`${a}Closed`] = false; saveUi(); applySections();
+    ({ nn: nnList, tr: trList, qh: qhList })[a].querySelector(".sb-item")?.focus();
   }
 });
 $("newChat").onclick = () => goHome();
@@ -1504,7 +1544,7 @@ $("brandLink").onclick = (e) => { e.preventDefault(); goHome(); };
 search.addEventListener("input", () => { renderNnote(); renderHistory(); });
 
 // 리스트: 위/아래 방향키로 이동, Enter = 클릭
-[nnList, qhList].forEach((list) => list.addEventListener("keydown", (e) => {
+[nnList, trList, qhList].forEach((list) => list.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const items = [...list.querySelectorAll(".sb-item")];
   const i = items.indexOf(document.activeElement);
@@ -1595,6 +1635,7 @@ const start = urlState();
 if (start.id && getConv(start.id)) openConv(start.id, { push: false, m: start.m, force: true });
 else { if (start.id) setUrl(null, null, true); renderMain(); }
 loadNnote();
+loadTrip();
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
   if (nn.items.some((x) => x.id === it.id)) return;
   nn.items.unshift(it);

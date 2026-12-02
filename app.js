@@ -1115,6 +1115,15 @@ function demoNnote() {
       body: "고객 원격 관제 서버와 통신이 끊겨도 설비 화면에 경고가 표시되지 않아, 끊긴 사실을 한참 뒤에야 알았습니다." },
   ];
 }
+// 올린 사람 표시 — X Notes 가 이름(uploader)을 보내면 그 이름을, 아직 없으면 항목 ID 마다 고정된 역사 인물 이름을 임시로 보여 준다
+const HIST_NAMES = ["홍길동", "이순신", "세종대왕", "장영실", "신사임당", "유관순", "안중근", "김구", "을지문덕", "강감찬",
+  "광개토대왕", "정약용", "허준", "김유신", "계백", "을파소", "최무선", "황희", "이황", "이이", "윤봉길", "김정호", "선덕여왕", "주시경"];
+function nnWho(it) {
+  if (it.uploader) return it.uploader;
+  let h = 0;
+  for (const ch of String(it.id)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return HIST_NAMES[h % HIST_NAMES.length];
+}
 function normNn(x) {
   return { id: String(x.id), source_device: x.source_device || "", model: x.model || "", title: x.title || "(제목 없음)",
            body: x.body || "", received_at: +new Date(x.received_at), read_at: x.read_at || null,
@@ -1231,7 +1240,7 @@ function renderFeed(list, st, reload, emptyText) {
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
-        <span class="sb-who" title="ID: ${esc(it.id)}"><span class="sr-only">ID </span>${esc(it.id)}</span>
+        <span class="sb-who" title="올린 사람: ${esc(nnWho(it))}"><span class="sr-only">올린 사람 </span>${esc(nnWho(it))}</span>
         <span class="sb-grip" aria-hidden="true">${ICON.grip}</span>
       </button></li>`;
     }).join("")).join("");
@@ -1276,7 +1285,7 @@ function openNnDlg(id) {
   $("nnDlgTime").textContent = fmtFull(it.received_at);
   $("nnDlgDevLbl").textContent = isTr(id) ? "출장" : "출처 장비";
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
-  $("nnDlgWho").textContent = it.id;
+  $("nnDlgWho").textContent = nnWho(it);
   $("nnDlgBody").textContent = nnBody(it);
   setNnEditing(false);
   $("nnEdited").hidden = metaOf(id)[id]?.body == null;

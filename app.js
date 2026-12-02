@@ -1231,7 +1231,7 @@ function renderFeed(list, st, reload, emptyText) {
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
-        ${it.uploader ? `<span class="sb-who" title="올린 사람: ${esc(it.uploader)}"><span class="sr-only">올린 사람 </span>${esc(it.uploader)}</span>` : ""}
+        <span class="sb-who" title="ID: ${esc(it.id)}"><span class="sr-only">ID </span>${esc(it.id)}</span>
         <span class="sb-grip" aria-hidden="true">${ICON.grip}</span>
       </button></li>`;
     }).join("")).join("");
@@ -1276,8 +1276,7 @@ function openNnDlg(id) {
   $("nnDlgTime").textContent = fmtFull(it.received_at);
   $("nnDlgDevLbl").textContent = isTr(id) ? "출장" : "출처 장비";
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
-  $("nnDlgWho").textContent = it.uploader || "";
-  $("nnDlgWho").hidden = $("nnDlgWhoLbl").hidden = !it.uploader;
+  $("nnDlgWho").textContent = it.id;
   $("nnDlgBody").textContent = nnBody(it);
   setNnEditing(false);
   $("nnEdited").hidden = metaOf(id)[id]?.body == null;

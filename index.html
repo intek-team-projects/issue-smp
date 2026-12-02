@@ -174,11 +174,23 @@
       <label for="commitBy">반영자</label>
       <input id="commitBy" maxlength="40" required autocomplete="name">
     </div>
+    <p class="dlg-status" id="commitStatus" role="status"></p>
     <div class="dlg-actions">
       <button type="button" class="btn" data-close>취소</button>
       <button type="submit" class="btn primary" value="ok">반영</button>
     </div>
   </form>
+</dialog>
+
+<!-- 반영 전 AI 필드 확인에서 빠진 필드가 있을 때 -->
+<dialog id="missDlg" class="dlg dlg-sm" aria-labelledby="missTitle" aria-describedby="missText">
+  <div class="dlg-head"><h2 id="missTitle">필드가 부족해 반영하지 않았습니다</h2></div>
+  <p class="dlg-text miss-text" id="missText"></p>
+  <ul class="miss-list" id="missList"></ul>
+  <details class="miss-found" id="missFoundWrap"><summary>확인된 필드 <span id="missFoundCount"></span>개</summary><dl id="missFound"></dl></details>
+  <div class="dlg-actions">
+    <button type="button" class="btn primary" data-close>NOTE 다시 쓰기</button>
+  </div>
 </dialog>
 
 <!-- 사용자 설정 -->

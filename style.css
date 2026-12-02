@@ -227,7 +227,7 @@ textarea::placeholder { color: var(--muted); }
 .turn-bot { scroll-margin-top: 72px; }
 
 /* ───────── 사이드바(PRD: NNOTE 수신 정보 · 질문 히스토리) ───────── */
-:root { --sb-open: 280px; --sb-rail: 60px; --sb-w: var(--sb-open); }
+:root { --sb-open: 340px; --sb-rail: 60px; --sb-w: var(--sb-open); }
 body.sb-collapsed { --sb-w: var(--sb-rail); }
 .app { margin-left: var(--sb-w); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; transition: margin-left .2s; }
 
@@ -683,3 +683,10 @@ body.np-open .app { margin-right: var(--np-w); }
 #secTr .sb-kind.unread::after { background: var(--tr); }
 #secTr .sb-item.nn.active { background: var(--tr-soft); box-shadow: inset 3px 0 0 var(--tr); }
 .sb-icon.rail-tr { color: var(--tr); }
+
+/* 수신 항목 오른쪽 끝 — 올린 사람 */
+.sb-who {
+  flex: none; max-width: 84px; padding: 1px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line);
+  color: var(--fg-2); font-size: 11.5px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sb-item.nn .sb-grip { margin-left: -4px; }

@@ -1118,7 +1118,9 @@ function demoNnote() {
 function normNn(x) {
   return { id: String(x.id), source_device: x.source_device || "", model: x.model || "", title: x.title || "(제목 없음)",
            body: x.body || "", received_at: +new Date(x.received_at), read_at: x.read_at || null,
-           used_in_conversation_id: x.used_in_conversation_id || null };
+           used_in_conversation_id: x.used_in_conversation_id || null,
+           // 올린 사람 — X Notes 가 보내는 이름 필드(uploader 권장, 다른 이름도 받는다). 없으면 표시하지 않는다
+           uploader: String(x.uploader || x.uploader_name || x.author || x.author_name || x.created_by || x.user_name || x.writer || "").trim().slice(0, 40) };
 }
 // NNOTE 데이터 출처 — API 가 정해지면 NNOTE_API 만 채우면 된다(GET /nnote · PATCH /nnote/{id}/read · GET /nnote/stream)
 const nnSource = {
@@ -1229,6 +1231,7 @@ function renderFeed(list, st, reload, emptyText) {
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
+        ${it.uploader ? `<span class="sb-who" title="올린 사람: ${esc(it.uploader)}"><span class="sr-only">올린 사람 </span>${esc(it.uploader)}</span>` : ""}
         <span class="sb-grip" aria-hidden="true">${ICON.grip}</span>
       </button></li>`;
     }).join("")).join("");
@@ -1273,6 +1276,8 @@ function openNnDlg(id) {
   $("nnDlgTime").textContent = fmtFull(it.received_at);
   $("nnDlgDevLbl").textContent = isTr(id) ? "출장" : "출처 장비";
   $("nnDlgDev").textContent = [it.source_device, it.model].filter(Boolean).join(" · ") || "-";
+  $("nnDlgWho").textContent = it.uploader || "";
+  $("nnDlgWho").hidden = $("nnDlgWhoLbl").hidden = !it.uploader;
   $("nnDlgBody").textContent = nnBody(it);
   setNnEditing(false);
   $("nnEdited").hidden = metaOf(id)[id]?.body == null;

@@ -265,7 +265,7 @@ function showAnswer(body, conv, turn, scroll = true) {
     <button type="button" class="ghost-btn copy" title="복사">${ICON.copy}<span>복사</span></button>
     <button type="button" class="ghost-btn rate" data-r="up" title="도움이 됐어요" aria-label="도움이 됐어요">${ICON.up}</button>
     <button type="button" class="ghost-btn rate" data-r="down" title="아쉬워요" aria-label="아쉬워요">${ICON.down}</button>
-    <span class="meta-text">${used ? esc(used) + " · " : ""}${turn.seconds}초</span>`;
+    <span class="meta-text">${used ? esc(used) + " · " : ""}${turn.seconds != null ? `${turn.seconds}초` : ""}</span>`;
   body.appendChild(meta);
   meta.querySelector(".copy").onclick = async (e) => {
     const btn = e.currentTarget;
@@ -951,7 +951,7 @@ function renderHistory() {
       const on = c.id === cur;
       const status = jobs.has(c.id) ? '<span class="sb-spin" role="img" aria-label="답변 생성 중" title="답변 생성 중"></span>'
         : c.unseen ? '<span class="sb-status" title="새 답변이 완료됐어요">완료</span>' : "";
-      return `<li class="sb-li qh"><a class="sb-item qh${on ? " active" : ""}" draggable="false" href="?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)}">
+      return `<li class="sb-li qh"><a class="sb-item qh${on ? " active" : ""}" draggable="false" href="?c=${encodeURIComponent(c.id)}&v=${qhMode(c.id)}" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)}">
         <span class="sb-kind qh" aria-hidden="true">${ICON.qhItem}</span><span class="sb-main"><span class="sb-title">${esc(c.title)}</span></span>${status}</a>
         <button type="button" class="sb-more" data-id="${esc(c.id)}" aria-label="${esc(c.title)} 메뉴" aria-haspopup="menu" aria-expanded="false">${ICON.dots}</button></li>`;
     }).join("")).join("");
@@ -964,8 +964,10 @@ qhList.addEventListener("click", (e) => {
   if (a && suppressClick) { e.preventDefault(); return; }   // 끌어 놓은 직후의 클릭은 무시
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; // 새 탭 열기는 그대로 둔다
   e.preventDefault();
-  openConv(a.dataset.id);
+  openConv(a.dataset.id, { m: qhMode(a.dataset.id) });   // 누르면 바로 그 질문·답변 내용을 보여 준다
 });
+// 질문이 있으면 물어보기(질문·답변 내용), 조치결과로만 만든 기록이면 조치결과 화면
+function qhMode(id) { const c = getConv(id); return c && !c.turns.length && !jobs.has(id) && c.result_refs?.length ? "result" : "ask"; }
 
 function startRename(id) {
   const c = getConv(id);

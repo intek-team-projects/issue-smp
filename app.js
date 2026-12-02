@@ -797,9 +797,23 @@ function setBusy(dlg, statusId, busy, msg, isErr = false) {
 }
 
 // 이 대화에 쓰인 NNOTE 수신 항목: 조치결과에 끌어 놓은 것 + 질문에 넣었던 것
+function convNnoteIds(c) {
+  return [...new Set([...(c.result_refs || []).filter((r) => r.type === "nn").map((r) => r.id), ...c.turns.flatMap((t) => t.nnote_refs || [])])];
+}
+// 반영(확정)된 NOTE 에 함께 들어간 NNOTE 수신 항목이면 그 대화(가장 최근 반영)를 돌려준다 — 완료 표시용, 다시 반영은 막지 않는다
+function nnDoneConv(id) {
+  let best = null;
+  for (const c of convs) {
+    const n = c.note;
+    if (!n?.committed_at) continue;
+    if (!(n.nnote_ids || convNnoteIds(c)).includes(id)) continue;
+    if (!best || n.committed_at > best.note.committed_at) best = c;
+  }
+  return best;
+}
 function convNnoteItems(c) {
-  const ids = new Set([...(c.result_refs || []).filter((r) => r.type === "nn").map((r) => r.id), ...c.turns.flatMap((t) => t.nnote_refs || [])]);
-  return [...ids].map(nnGet).filter(Boolean).map((it) => ({
+  const ids = convNnoteIds(c);
+  return ids.map(nnGet).filter(Boolean).map((it) => ({
     title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: it.body,
   }));
 }
@@ -894,9 +908,10 @@ function finishCommit(fields) {
   const extra = Object.entries(p.extras).filter(([, v]) => v).map(([field, value]) => ({ field, value }));
   const now = Date.now();
   Object.assign(n, { content: p.content, committed_content: p.content, status: "committed", saved_at: now, fields, extra_info: extra,
-                     committed_at: now, committed_by: p.by, version: (n.version || 0) + 1, sync_error: "" });
+                     committed_at: now, committed_by: p.by, version: (n.version || 0) + 1, sync_error: "", nnote_ids: convNnoteIds(c) });
   c.note = n;
   saveConvs();
+  renderNnote();   // 반영된 NNOTE 수신 항목에 '완료' 표시
   if (cur === c.id) { renderNoteState(); if (mode === "result") renderResult(c); }
   toast(`모든 필드가 맵핑되어 NOTE를 반영했습니다 · v${n.version}`);
   syncNote(c);
@@ -1143,10 +1158,10 @@ function renderNnote() {
   if (!items.length) { nnList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
   nnList.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((it) => {
-      const read = nnRead(it), used = nnUsed(it);
+      const read = nnRead(it), used = nnUsed(it), done = nnDoneConv(it.id);
       const tag = it.model || it.source_device;
-      return `<li class="sb-li"><button type="button" class="sb-item nn${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)} — 클릭: 조치결과·물어보기 선택 · 끌어서 놓기">
-        <span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>
+      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 조치결과·물어보기 선택 · 끌어서 놓기">
+        ${done ? '<span class="sb-done">완료</span><span class="sr-only">반영 완료, </span>' : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
@@ -1199,6 +1214,13 @@ function openNnDlg(id) {
   const c = cur && getConv(cur);
   $("nnDlgResultSub").textContent = c ? `'${c.title}' 조치결과에 펼쳐 놓고 옆 NOTE에 조치를 적습니다` : "새 조치결과를 만들어 펼쳐 놓고 옆 NOTE에 조치를 적습니다";
   $("nnDlgInsertSub").textContent = c ? `'${c.title}' 질문창에 넣어 이어서 질문합니다` : "새 질문창에 넣어 AI에게 질문합니다";
+  const dc = nnDoneConv(id), dn = $("nnDone");
+  dn.hidden = !dc;
+  if (dc) {
+    dn.innerHTML = `<span class="sb-done">완료</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
+    dn.querySelector("a").onclick = (e) => { e.preventDefault(); openConv(dc.id, { m: "result" }); };
+    if (!c) $("nnDlgResultSub").textContent = `반영했던 '${dc.title}' 조치결과를 열어 NOTE를 고쳐 다시 반영합니다`;
+  }
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");
   u.hidden = !uc;
   if (uc) {
@@ -1225,7 +1247,9 @@ $("nnDlgResult").onclick = () => {
   nnOpenId = null;
   renderNnote();
   if (!it) { renderMain(); return; }
-  if (!cur) {   // 홈(새 질문)에서 고르면 이 수신 정보로 새 조치결과를 만든다
+  const dc = !cur && nnDoneConv(id);
+  if (dc) openConv(dc.id, { m: "result", force: true });   // 반영 완료된 항목: 반영했던 조치결과를 열어 다시 반영
+  else if (!cur) {   // 홈(새 질문)에서 고르면 이 수신 정보로 새 조치결과를 만든다
     const now = Date.now();
     const c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [] };
     convs.unshift(c);

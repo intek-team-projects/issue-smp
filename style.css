@@ -634,3 +634,19 @@ body.np-open .app { margin-right: var(--np-w); }
 .nn-choices .choice strong { font-size: 15px; }
 .nn-choices .choice span { font-size: 12.5px; }
 @media (max-width: 480px) { .nn-choices { grid-template-columns: 1fr; } }
+
+/* 반영 완료된 NNOTE 수신 항목 — 짙은 녹색 '완료' 네모 배지(다시 반영 가능) */
+:root { --nn-done: #0b5e47; --nn-done-soft: #dcefe7; }
+@media (prefers-color-scheme: dark) { :root { --nn-done: #2fa57f; --nn-done-soft: #0f2a22; } }
+.sb-done {
+  flex: none; display: inline-grid; place-items: center; min-width: 34px; height: 22px; padding: 0 5px; border-radius: 5px;
+  background: var(--nn-done); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: -0.02em; line-height: 1;
+}
+@media (prefers-color-scheme: dark) { .sb-done { color: #06140f; } }
+.sb-item.nn.done { background: var(--nn-done-soft); }
+.sb-item.nn.done .sb-title { color: var(--nn-done); font-weight: 600; }
+.sb-item.nn.done:hover { background: color-mix(in srgb, var(--nn-done) 16%, var(--nn-done-soft)); }
+.sb-item.nn.done.active { box-shadow: inset 3px 0 0 var(--nn-done); }
+.sb-li + .sb-li .sb-item.nn.done { margin-top: 2px; }
+.nv-done { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--nn-done-soft); color: var(--nn-done); font-size: 13px; font-weight: 600; }
+.nv-done a { color: inherit; }

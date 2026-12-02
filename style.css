@@ -560,3 +560,19 @@ body.np-open .app { margin-right: var(--np-w); }
 .miss-found dl, .np-fields dl { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 2px; }
 .miss-found dt, .np-fields dt { color: var(--muted); overflow-wrap: anywhere; }
 .miss-found dd, .np-fields dd { margin: 0; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 빠진 필드 입력 표 */
+.dlg-miss { width: min(600px, calc(100vw - 32px)); }
+.dlg-miss form { display: flex; flex-direction: column; min-height: 0; }
+.miss-help { padding: 0 20px 12px; font-size: 12.5px; line-height: 1.6; }
+.miss-table-wrap { margin: 0 20px 12px; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.miss-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.miss-table thead th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--surface); color: var(--fg-2); font-size: 12px; font-weight: 600; text-align: left; border-bottom: 1px solid var(--line); }
+.miss-table tbody th { width: 38%; padding: 6px 12px; text-align: left; font-weight: 600; color: var(--fg); vertical-align: middle; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.miss-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+.miss-table tr:last-child th, .miss-table tr:last-child td { border-bottom: 0; }
+.miss-table input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13.5px; outline: 0; }
+.miss-table input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.miss-table input.need { border-color: var(--danger); }
+.miss-table input::placeholder { color: var(--muted); }
+.dlg-miss .miss-found { margin-bottom: 4px; }
+@media (max-width: 640px) { .miss-table tbody th { width: 42%; font-size: 12.5px; } }

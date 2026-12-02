@@ -183,14 +183,24 @@
 </dialog>
 
 <!-- 반영 전 AI 필드 확인에서 빠진 필드가 있을 때 -->
-<dialog id="missDlg" class="dlg dlg-sm" aria-labelledby="missTitle" aria-describedby="missText">
-  <div class="dlg-head"><h2 id="missTitle">필드가 부족해 반영하지 않았습니다</h2></div>
-  <p class="dlg-text miss-text" id="missText"></p>
-  <ul class="miss-list" id="missList"></ul>
-  <details class="miss-found" id="missFoundWrap"><summary>확인된 필드 <span id="missFoundCount"></span>개</summary><dl id="missFound"></dl></details>
-  <div class="dlg-actions">
-    <button type="button" class="btn primary" data-close>NOTE 다시 쓰기</button>
-  </div>
+<dialog id="missDlg" class="dlg dlg-miss" aria-labelledby="missTitle" aria-describedby="missText">
+  <form id="missForm" novalidate>
+    <div class="dlg-head"><h2 id="missTitle">필드가 부족해 아직 반영하지 않았습니다</h2></div>
+    <p class="dlg-text miss-text" id="missText"></p>
+    <p class="dlg-help miss-help">아래 표에 빠진 필드의 내용을 입력하고 <b>다시 반영</b>을 누르세요. NOTE는 바뀌지 않고, 입력한 내용은 추가 정보로 함께 저장됩니다. 모든 필드가 맵핑되면 반영됩니다.</p>
+    <div class="miss-table-wrap">
+      <table class="miss-table">
+        <thead><tr><th scope="col">필드</th><th scope="col">추가 정보</th></tr></thead>
+        <tbody id="missRows"></tbody>
+      </table>
+    </div>
+    <details class="miss-found" id="missFoundWrap"><summary>맵핑된 필드 <span id="missFoundCount"></span>개</summary><dl id="missFound"></dl></details>
+    <p class="dlg-status" id="missStatus" role="status"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary">다시 반영</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- 사용자 설정 -->

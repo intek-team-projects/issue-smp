@@ -726,6 +726,10 @@ function renderNoteState() {
       meta.insertAdjacentHTML("beforeend", `<details class="np-fields"><summary>등록 필드 ${n.fields.length}개 (AI 확인)</summary><dl>${n.fields.map((f) =>
         `<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join("")}</dl></details>`);
     }
+    if (n.extra_info?.length) {
+      meta.insertAdjacentHTML("beforeend", `<details class="np-fields"><summary>팝업에서 입력한 추가 정보 ${n.extra_info.length}건</summary><dl>${n.extra_info.map((x) =>
+        `<dt>${esc(x.field)}</dt><dd>${esc(x.value)}</dd>`).join("")}</dl></details>`);
+    }
     $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
   } else {
     meta.innerHTML = "";
@@ -753,29 +757,34 @@ function saveNoteDraft() {
 }
 $("npSave").onclick = saveNoteDraft;
 
-// 반영: 확인 대화상자 → AI 필드 확인(NNOTE 수신 내용 + NOTE) → 빠진 필드가 있으면 팝업으로 되돌림
-//       → 모두 채워지면 확정 저장(버전 +1, 이전 버전은 이력) → 검색 DB 연동 요청
+// 반영: 확인 대화상자 → AI 필드 확인(NNOTE 수신 내용 + NOTE)
+//   → 빠진 필드가 있으면 팝업 아래 표에 추가 정보를 입력 → "다시 반영" 때마다 다시 맵핑 확인
+//   → 모든 필드가 맵핑될 때까지 반복 → 그때 확정 저장(버전 +1, 이전 버전은 이력) → 검색 DB 연동 요청
 const commitDlg = $("commitDlg"), missDlg = $("missDlg");
 const FIELD_API = "/api/extract-fields";   // 같은 사이트의 서버 함수(api/extract-fields.js) — Claude API 키는 서버에만 있다
+let pending = null;   // 진행 중인 반영 { convId, by, content, extras: {필드: 추가 정보} }
+
 $("npCommit").onclick = () => {
   const n = curNote() || {};
   $("commitText").textContent = `반영하면 확정 기록으로 남습니다(${n.version ? `v${n.version} → ` : ""}v${(n.version || 0) + 1}). ` +
     (n.version ? "이전 버전은 반영 이력에 보관됩니다. " : "") +
     "반영 전에 AI가 NNOTE 수신 내용과 NOTE를 합쳐 이슈 등록 필드가 모두 채워지는지 확인합니다.";
   $("commitBy").value = ui.profileName || "";
-  setCommitBusy(false, "");
+  setBusy(commitDlg, "commitStatus", false, "");
   commitDlg.showModal();
   $("commitBy").focus();
 };
-commitDlg.addEventListener("click", (e) => {
-  if (commitDlg.dataset.busy) return;
-  if (e.target === commitDlg || e.target.closest("[data-close]")) commitDlg.close();
-});
-commitDlg.addEventListener("cancel", (e) => { if (commitDlg.dataset.busy) e.preventDefault(); });   // 확인 중에는 Esc 로 닫지 않는다
-function setCommitBusy(busy, msg, isErr = false) {
-  if (busy) commitDlg.dataset.busy = "1"; else delete commitDlg.dataset.busy;
-  commitDlg.querySelectorAll("button, input").forEach((el) => { el.disabled = busy; });
-  const st = $("commitStatus");
+for (const dlg of [commitDlg, missDlg]) {
+  dlg.addEventListener("click", (e) => {
+    if (dlg.dataset.busy) return;
+    if (e.target === dlg || e.target.closest("[data-close]")) dlg.close();
+  });
+  dlg.addEventListener("cancel", (e) => { if (dlg.dataset.busy) e.preventDefault(); });   // 확인 중에는 Esc 로 닫지 않는다
+}
+function setBusy(dlg, statusId, busy, msg, isErr = false) {
+  if (busy) dlg.dataset.busy = "1"; else delete dlg.dataset.busy;
+  dlg.querySelectorAll("button, input, textarea").forEach((el) => { el.disabled = busy; });
+  const st = $(statusId);
   st.textContent = msg;
   st.className = `dlg-status${isErr ? " err" : ""}${busy ? " busy" : ""}`;
 }
@@ -788,67 +797,103 @@ function convNnoteItems(c) {
   }));
 }
 
+async function checkFields(p) {
+  const c = getConv(p.convId);
+  if (!c) throw new Error("대화를 찾을 수 없습니다");
+  const r = await fetch(FIELD_API, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note: p.content, nnote: convNnoteItems(c),
+                           extra: Object.entries(p.extras).filter(([, v]) => v.trim()).map(([field, value]) => ({ field, value })) }),
+  }).catch(() => { throw new Error("필드 확인 서버에 연결하지 못했습니다"); });
+  const result = await r.json().catch(() => ({ error: `필드 확인 서버 응답 오류(${r.status})` }));
+  if (!r.ok || result.error) throw new Error(result.error || `필드 확인 실패(${r.status})`);
+  return result;
+}
+
 $("commitForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const by = $("commitBy").value.trim();
   if (!by) { $("commitBy").focus(); return; }
-  const c = cur && getConv(cur);
-  if (!c) return;
-  const content = npText.value;
-  setCommitBusy(true, "AI가 필드를 확인하는 중입니다…");
+  if (!cur) return;
+  pending = { convId: cur, by, content: npText.value, extras: {} };
+  setBusy(commitDlg, "commitStatus", true, "AI가 필드를 확인하는 중입니다…");
   let result;
-  try {
-    const r = await fetch(FIELD_API, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note: content, nnote: convNnoteItems(c) }),
-    });
-    result = await r.json().catch(() => ({ error: `필드 확인 서버 응답 오류(${r.status})` }));
-    if (!r.ok || result.error) throw new Error(result.error || `필드 확인 실패(${r.status})`);
-  } catch (err) {
-    setCommitBusy(false, `${err instanceof TypeError ? "필드 확인 서버에 연결하지 못했습니다" : err.message} — 반영하지 않았습니다.`, true);
-    return;
-  }
-  if (result.missing?.length) {
-    setCommitBusy(false, "");
-    commitDlg.close();
-    showMissing(result);
-    return;
-  }
-  setCommitBusy(false, "");
+  try { result = await checkFields(pending); }
+  catch (err) { setBusy(commitDlg, "commitStatus", false, `${err.message} — 반영하지 않았습니다.`, true); return; }
+  setBusy(commitDlg, "commitStatus", false, "");
   commitDlg.close();
-  if (!ui.profileName) { ui.profileName = by; saveUi(); renderProfile(); }
-  const n = c.note || { version: 0, history: [] };
-  if (n.committed_at) {
-    n.history = [...(n.history || []), { version: n.version, content: n.committed_content, committed_at: n.committed_at, committed_by: n.committed_by, fields: n.fields }];
-  }
-  const now = Date.now();
-  Object.assign(n, { content, committed_content: content, status: "committed", saved_at: now, fields: result.fields,
-                     committed_at: now, committed_by: by, version: (n.version || 0) + 1, sync_error: "" });
-  c.note = n;
-  saveConvs();
-  renderNoteState();
-  if (mode === "result") renderResult(c);
-  toast(`NOTE를 반영했습니다 · v${n.version}`);
-  syncNote(c);
+  if (result.missing?.length) showMissing(result, true);
+  else finishCommit(result.fields);
 });
 
-// 빠진 필드 팝업 — "OOO, OOO 필드가 없으니 다시 NOTE를 기재해 주세요"
-function showMissing(result) {
-  $("missText").textContent = `${result.missing.join(", ")} 필드가 없으니 다시 NOTE를 기재해 주세요.`;
-  $("missList").innerHTML = result.missing.map((m) => `<li>${esc(m)}</li>`).join("");
+// 빠진 필드 팝업 — 안내 문구 + 빠진 필드별 입력 표
+function showMissing(result, first) {
+  const prev = pending.extras;
+  $("missText").textContent = first
+    ? `${result.missing.join(", ")} 필드가 없으니 아래에 추가 정보를 입력해 주세요.`
+    : `아직 ${result.missing.join(", ")} 필드가 맵핑되지 않았습니다. 내용을 확인해 다시 입력해 주세요.`;
+  $("missRows").innerHTML = result.missing.map((label, i) => `
+    <tr>
+      <th scope="row"><label for="miss${i}">${esc(label)}</label></th>
+      <td><input id="miss${i}" data-field="${esc(label)}" maxlength="500" autocomplete="off" placeholder="${esc(missHint(label))}" value="${esc(prev[label] || "")}"></td>
+    </tr>`).join("");
   const found = (result.fields || []).filter((f) => f.value);
   $("missFoundWrap").hidden = !found.length;
   $("missFoundCount").textContent = String(found.length);
   $("missFound").innerHTML = found.map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join("");
-  missDlg.showModal();
-  missDlg.querySelector(".btn.primary").focus();
+  setBusy(missDlg, "missStatus", false, first ? "" : "입력한 내용으로는 위 필드를 맵핑하지 못했습니다.", !first);
+  if (!missDlg.open) missDlg.showModal();
+  missDlg.querySelector("#missRows input")?.focus();
 }
-missDlg.addEventListener("click", (e) => { if (e.target === missDlg || e.target.closest("[data-close]")) missDlg.close(); });
-missDlg.addEventListener("close", () => {
-  if (!mqNoteWide.matches) { npOverlay = true; applyNotePanel(); }
-  npText.focus();
-  npText.setSelectionRange(npText.value.length, npText.value.length);
+// 입력 예시(자리표시) — 무엇을 적으면 되는지 알 수 있게
+function missHint(label) {
+  return ({ "Priority": "예: High", "Issue Type": "예: Bug", "Due Date": "예: 2026-12-10", "Country": "예: 한국", "Country(Assets)": "예: 한국",
+    "Model": "예: 3D-DL", "Serial Number(Assets)": "예: A3D-2211", "Branch": "예: release/4.2", "Affected Version": "예: 4.2.1",
+    "Request Type": "예: 기술지원", "고객사(Company)": "예: 고객사-KR05", "고객사 담당자(Contact)": "예: 김담당" })[label] || "내용을 입력하세요";
+}
+
+$("missForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!pending) { missDlg.close(); return; }
+  const inputs = [...missDlg.querySelectorAll("#missRows input")];
+  inputs.forEach((i) => { pending.extras[i.dataset.field] = i.value.trim(); i.classList.toggle("need", !i.value.trim()); });
+  const empty = inputs.find((i) => !i.value.trim());
+  if (empty) { setBusy(missDlg, "missStatus", false, "모든 칸을 채워 주세요.", true); empty.focus(); return; }
+  setBusy(missDlg, "missStatus", true, "AI가 다시 맵핑을 확인하는 중입니다…");
+  let result;
+  try { result = await checkFields(pending); }
+  catch (err) { setBusy(missDlg, "missStatus", false, `${err.message} — 반영하지 않았습니다.`, true); return; }
+  if (result.missing?.length) { showMissing(result, false); return; }
+  setBusy(missDlg, "missStatus", false, "");
+  missDlg.dataset.done = "1";   // 닫혀도 진행 중 반영을 지우지 않게
+  finishCommit(result.fields);
+  missDlg.close();
 });
+$("missRows").addEventListener("input", (e) => { if (e.target.value.trim()) e.target.classList.remove("need"); });
+missDlg.addEventListener("close", () => { if (!missDlg.dataset.done) pending = null; delete missDlg.dataset.done; });
+
+// 모든 필드가 맵핑됐을 때만 여기로 온다
+function finishCommit(fields) {
+  const p = pending;
+  pending = null;
+  const c = p && getConv(p.convId);
+  if (!c) return;
+  if (!ui.profileName) { ui.profileName = p.by; saveUi(); renderProfile(); }
+  const n = c.note || { version: 0, history: [] };
+  if (n.committed_at) {
+    n.history = [...(n.history || []), { version: n.version, content: n.committed_content, committed_at: n.committed_at,
+                                         committed_by: n.committed_by, fields: n.fields, extra_info: n.extra_info }];
+  }
+  const extra = Object.entries(p.extras).filter(([, v]) => v).map(([field, value]) => ({ field, value }));
+  const now = Date.now();
+  Object.assign(n, { content: p.content, committed_content: p.content, status: "committed", saved_at: now, fields, extra_info: extra,
+                     committed_at: now, committed_by: p.by, version: (n.version || 0) + 1, sync_error: "" });
+  c.note = n;
+  saveConvs();
+  if (cur === c.id) { renderNoteState(); if (mode === "result") renderResult(c); }
+  toast(`모든 필드가 맵핑되어 NOTE를 반영했습니다 · v${n.version}`);
+  syncNote(c);
+}
 
 async function syncNote(c) {
   const n = c?.note;
@@ -860,7 +905,7 @@ async function syncNote(c) {
       body: JSON.stringify({
         conversation_id: c.id, title: c.title, version, content: n.committed_content,
         committed_by: n.committed_by, committed_at: new Date(n.committed_at).toISOString(),
-        questions: c.turns.map((t) => t.q), fields: n.fields || [],
+        questions: c.turns.map((t) => t.q), fields: n.fields || [], extra_info: n.extra_info || [],
         evidence_issue_ids: [...new Set(c.turns.flatMap((t) => issueIds(t.a)))],
         nnote_refs: [...new Set(c.turns.flatMap((t) => t.nnote_refs || []))],
       }),

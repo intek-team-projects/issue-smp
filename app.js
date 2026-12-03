@@ -553,6 +553,12 @@ function convCard(cc, id) {
 }
 
 function renderResult(c) {
+  // NNOTE 수신 항목에서 만든 기록이면 이슈진행에 그 수신 정보가 늘 펼쳐져 있게 한다
+  //   (「물어보고 진행하기」로 먼저 만든 기록은 이슈진행이 비어 있었다)
+  if (c.nn_origin && nnGet(c.nn_origin) && !(c.result_refs || []).some((r) => r.type === "nn" && r.id === c.nn_origin)) {
+    c.result_refs = [{ type: "nn", id: c.nn_origin, open: true }, ...(c.result_refs || [])];
+    saveConvs();
+  }
   const refs = c.result_refs || [];
   rvEl.innerHTML = `
     ${refs.map((r, k) => {
@@ -1725,7 +1731,7 @@ $("nnDlgInsert").onclick = () => {
   let c = nnResultConv(id);
   if (!c) {
     const now = Date.now();
-    c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [], nn_origin: id };
+    c = { id: newId(), title: makeTitle(it.title), created_at: now, updated_at: now, turns: [], note: null, result_refs: [{ type: "nn", id, open: true }], nn_origin: id };
     convs.unshift(c);
     saveConvs();
   }

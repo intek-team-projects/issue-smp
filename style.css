@@ -659,15 +659,17 @@ body.np-open .app { margin-right: var(--np-w); }
 .sb-item.nn.done.active { box-shadow: inset 3px 0 0 var(--nn-done); }
 .sb-li + .sb-li .sb-item.nn.done { margin-top: 2px; }
 
-/* NNOTE 수신 항목 단계 — 📥 수신 · 🔧 진행 · 📝 등록 · ✅ 완료 */
+/* NNOTE 수신 항목 단계 — 📥 수신 · ⏸️ 대기 · 🔧 진행 · 📝 등록 · ✅ 완료 */
 .sb-stage { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 13px; line-height: 1; }
 .sb-stage.st-recv { background: var(--nn-soft); box-shadow: inset 0 0 0 1.5px var(--nn); }
+.sb-stage.st-wait { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .sb-stage.st-prog { background: #fff3d6; }
 .sb-stage.st-reg  { background: #e3ecff; }
 .sb-stage.st-done { background: var(--nn-done-soft); }
 @media (prefers-color-scheme: dark) { .sb-stage.st-prog { background: #3a2e10; } .sb-stage.st-reg { background: #1a2a4a; } }
 .sb-stage-label { font-weight: 700; }
 .sb-stage-label.st-recv { color: var(--nn); }
+.sb-stage-label.st-wait { color: var(--muted); }
 .sb-stage-label.st-prog { color: #b26a00; }
 .sb-stage-label.st-reg  { color: #2f5fd0; }
 .sb-stage-label.st-done { color: var(--nn-done); }

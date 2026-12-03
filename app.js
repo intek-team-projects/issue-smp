@@ -923,10 +923,11 @@ function convNnoteItems(c) {
 // NNOTE 수신 항목 하나에 대응하는 이슈진행 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
 const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv(id);
 
-// NNOTE 수신 항목의 단계 — 수신(아직 안 엶) → 진행(눌러서 엶·질문에 씀) → 등록(지라등록됨) → 완료(최종 반영)
+// NNOTE 수신 항목의 단계 — 수신(아직 안 엶) → 대기(열어 봤지만 진행을 고르지 않음)
+//   → 진행(「이슈진행」·「물어보고 진행하기」를 누름) → 등록(지라등록됨) → 완료(최종 반영)
 //   그 항목에서 만든 이슈진행 또는 그 항목이 들어간 대화 중 가장 앞선 단계로 본다
 const NN_STAGE = {
-  recv: { label: "수신", icon: "📥" }, prog: { label: "진행", icon: "🔧" },
+  recv: { label: "수신", icon: "📥" }, wait: { label: "대기", icon: "⏸️" }, prog: { label: "진행", icon: "🔧" },
   reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" },
 };
 function nnStage(it) {
@@ -937,7 +938,8 @@ function nnStage(it) {
     if (c.note?.jira?.status === "done" && c.note.jira.key) reg = true;
   }
   if (reg) return "reg";
-  return nnRead(it) || nnUsed(it) || convs.some((c) => c.nn_origin === it.id) ? "prog" : "recv";
+  if (metaOf(it.id)[it.id]?.started_at || convs.some((c) => c.nn_origin === it.id)) return "prog";
+  return nnRead(it) ? "wait" : "recv";
 }
 
 async function checkFields(p) {
@@ -1658,6 +1660,7 @@ $("nnDlgResult").onclick = () => {
   else openConv(c.id, { m: "result" });   // 저장하지 않은 NOTE 가 있으면 먼저 묻는다
   if (cur !== c.id) renderMain();          // 이동을 취소하면 원래 화면으로
   nnSetRead(it);
+  nnMark(id, { started_at: metaOf(id)[id]?.started_at || Date.now() });   // NNOTE 단계: 진행
   renderHistory();
 };
 $("nnDlgInsert").onclick = () => {
@@ -1678,6 +1681,7 @@ $("nnDlgInsert").onclick = () => {
   else openConv(c.id, { m: "ask" });      // 저장하지 않은 NOTE 가 있으면 먼저 묻는다
   if (cur !== c.id) { renderMain(); return; }   // 이동을 취소하면 그대로
   nnSetRead(it);
+  nnMark(id, { started_at: metaOf(id)[id]?.started_at || Date.now() });   // NNOTE 단계: 진행
   if (!c.turns.length && !jobs.has(c.id)) {
     // 첫 질문: 이전 대화에서 남은 질문창 내용을 비우고 이 항목만 넣는다
     q.value = ""; composerRefs.clear(); caret = null;

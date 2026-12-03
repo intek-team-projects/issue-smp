@@ -1,23 +1,20 @@
 // NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 14개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
 // 이미 만든 이슈가 있으면 그 이슈를 고친다(다시 반영).
+// 어느 Jira 에 만드나: 화면 설정에서 고른 사이트(body.site = sciamat | do-intekplus, lib/jira-sites.js)
 // 누구 이름으로 만드나:
-//   1) 화면에서 「Jira 연결」을 한 사람 — 그 사람 계정으로 만든다(lib/jira-auth.js, JIRA_CLIENT_ID·JIRA_CLIENT_SECRET)
-//   2) 연결이 없고 공용 토큰이 설정돼 있으면 — 토큰 주인 이름으로 만든다(로컬 시험용: JIRA_DOMAIN, JIRA_EMAIL, JIRA_TOKEN)
-//   둘 다 없으면 need_login 으로 답해 화면이 연결 단추를 보여 준다.
+//   1) 그 사이트에 「Jira 연결」(개인 계정)을 한 사람 — 그 사람 계정으로 만든다(lib/jira-auth.js, JIRA_CLIENT_ID·JIRA_CLIENT_SECRET)
+//   2) 아니면 그 사이트 공용(봇) 토큰이 설정돼 있으면 — 토큰 주인 이름으로 만든다
+//   둘 다 없으면 need_login(개인 연결 가능) 또는 503 으로 답한다.
 // 접속 정보는 환경 변수에만 둔다(로컬 .env · 배포는 Vercel 환경 변수) — 코드·화면·저장소에 없음.
-//   JIRA_PROJECT(기본 TCW), JIRA_ISSUE_TYPE(기본 일반요청)
-import { clearSession, getSession, oauthReady, sameOrigin } from "../lib/jira-auth.js";
+//   JIRA_ISSUE_TYPE(기본 일반요청) · 사이트별 변수는 lib/jira-sites.js
+import { clearSession, getSession, oauthCfg, oauthReady, sameOrigin } from "../lib/jira-auth.js";
+import { basicAuth, siteOf, tokenReady } from "../lib/jira-sites.js";
 
 const clean = (v) => String(v || "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "");
-const base = () => ({ project: clean(process.env.JIRA_PROJECT) || "TCW", issueType: clean(process.env.JIRA_ISSUE_TYPE) || "일반요청" });
-function tokenCfg() {
-  const domain = clean(process.env.JIRA_DOMAIN).replace(/\/+$/, ""), email = clean(process.env.JIRA_EMAIL), token = clean(process.env.JIRA_TOKEN);
-  if (!domain || !email || !token) return null;
-  return { ...base(), mode: "token", api: domain, browse: domain, cacheKey: domain,
-           auth: "Basic " + Buffer.from(`${email}:${token}`).toString("base64") };
-}
-const oauthCfgOf = (s) => ({ ...base(), mode: "oauth", api: `https://api.atlassian.com/ex/jira/${s.cloud}`, browse: `https://${s.site}`,
-                              cacheKey: s.cloud, auth: `Bearer ${s.at}` });
+const base = (p) => ({ project: p.project, issueType: clean(process.env.JIRA_ISSUE_TYPE) || "일반요청" });
+const tokenCfg = (p) => (tokenReady(p) ? { ...base(p), mode: "token", api: p.domain, browse: p.domain, cacheKey: p.domain, auth: basicAuth(p) } : null);
+const oauthCfgOf = (s, p) => ({ ...base(p), mode: "oauth", api: `https://api.atlassian.com/ex/jira/${s.cloud}`, browse: `https://${s.site}`,
+                                 cacheKey: s.cloud, auth: `Bearer ${s.at}` });
 
 // Jira 필드(일반요청 화면) — 이름으로 찾는다(필드 ID 는 사이트마다 다르므로 실행 중에 createmeta 로 확인)
 const JF = { country: "Country", model: "Model", requester: "고객사 요청자", received: "접수날짜", supportType: "Support Type", site: "Site" };
@@ -204,15 +201,16 @@ const LABELS = [["summary", "Summary"], ["description", "Description"], ["priori
 export default async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "POST만 지원합니다" }); return; }
   if (!sameOrigin(req)) { res.status(403).json({ error: "허용되지 않은 요청입니다" }); return; }
-  const s = await getSession(req, res).catch(() => null);
-  const c = s ? oauthCfgOf(s) : tokenCfg();
-  if (!c) {
-    if (oauthReady()) { res.status(401).json({ error: "Jira 계정을 연결해야 등록할 수 있습니다", need_login: true }); return; }
-    res.status(503).json({ error: "Jira 연동이 아직 설정되지 않았습니다(서버 환경 변수 없음)" }); return;
-  }
-  if (c.mode === "token" && !/^https:\/\/[a-z0-9-]+\.atlassian\.net$/.test(c.api)) { res.status(503).json({ error: "Jira 주소 설정이 올바르지 않습니다" }); return; }
-
   const body = typeof req.body === "string" ? safeJson(req.body) : req.body;
+  const p = siteOf(String(body?.site || ""));
+  const s0 = await getSession(req, res).catch(() => null);
+  const s = s0 && s0.site === p.host ? s0 : null;   // 개인 연결은 고른 사이트와 같을 때만 쓴다
+  const c = s ? oauthCfgOf(s, p) : tokenCfg(p);
+  if (!c) {
+    if (oauthReady() && oauthCfg().site === p.host) { res.status(401).json({ error: "Jira 계정을 연결해야 등록할 수 있습니다", need_login: true }); return; }
+    res.status(503).json({ error: `${p.host} Jira 연결 정보가 서버에 없습니다(환경 변수 설정 필요)` }); return;
+  }
+
   const v = {};
   for (const x of Array.isArray(body?.fields) ? body.fields : []) {
     if (LABELS.some(([k]) => k === x?.key)) v[x.key] = String(x.value || "").trim().slice(0, 5000);

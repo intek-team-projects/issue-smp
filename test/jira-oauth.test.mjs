@@ -12,7 +12,7 @@ import createJira from "../api/create-jira.js";
 const HOST = "issue-smp.vercel.app";
 const SECRET = "test-secret";
 const realFetch = globalThis.fetch;
-const ENV_KEYS = ["JIRA_CLIENT_ID", "JIRA_CLIENT_SECRET", "JIRA_SITE", "JIRA_REDIRECT_URI", "JIRA_DOMAIN", "JIRA_EMAIL", "JIRA_TOKEN"];
+const ENV_KEYS = ["JIRA_CLIENT_ID", "JIRA_CLIENT_SECRET", "JIRA_SITE", "JIRA_REDIRECT_URI", "JIRA_DOMAIN", "JIRA_EMAIL", "JIRA_TOKEN", "ATLASSIAN_DOMAIN", "JIRA_BOT_EMAIL", "JIRA_API_TOKEN", "JIRA_DEFAULT_SITE", "JIRA_PROJECT", "JIRA_DO_PROJECT"];
 let saved;
 
 beforeEach(() => {
@@ -294,6 +294,41 @@ test("등록: 예전 사이트(do-intekplus)에 연결된 쿠키는 지우고 �
   assert.ok(cookies(res).some((c) => c.startsWith("jira_rt=;")), "연결 쿠키를 지운다");
 });
 
+test("사이트 선택: do-intekplus 를 고르면 그 사이트 봇 토큰으로 만든다(sciamat 개인 연결은 쓰지 않는다)", async () => {
+  Object.assign(process.env, { ATLASSIAN_DOMAIN: "https://do-intekplus.atlassian.net", JIRA_BOT_EMAIL: "bot@x", JIRA_API_TOKEN: "bt" });
+  const calls = fakeFetch([...META, ["/rest/api/3/myself", () => json({ accountId: "bot-1" })], ["/rest/api/3/issue", () => json({ key: "TCW-20" }, 201)]]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", cookie: session(), origin: `https://${HOST}`,
+    body: { site: "do-intekplus", fields: [{ key: "summary", value: "시험" }], note: "n", title: "t" } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.url, "https://do-intekplus.atlassian.net/browse/TCW-20");
+  const post = calls.find((c) => c.init.method === "POST");
+  assert.equal(post.url, "https://do-intekplus.atlassian.net/rest/api/3/issue");
+  assert.equal(post.init.headers.Authorization, "Basic " + Buffer.from("bot@x:bt").toString("base64"));
+});
+
+test("사이트 선택: 고른 사이트에 접속 정보가 없으면 503(다른 사이트 토큰으로 대신 만들지 않는다)", async () => {
+  Object.assign(process.env, { JIRA_DOMAIN: "https://sciamat.atlassian.net", JIRA_EMAIL: "a@x", JIRA_TOKEN: "t" });
+  const calls = fakeFetch([]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", body: { site: "do-intekplus", fields: [{ key: "summary", value: "x" }] } }), res);
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /do-intekplus/);
+  assert.equal(calls.length, 0);
+});
+
+test("내 연결: 봇 토큰이 되는 사이트를 고르면 연결완료(mode=token, 봇 이름)", async () => {
+  Object.assign(process.env, { ATLASSIAN_DOMAIN: "https://do-intekplus.atlassian.net", JIRA_BOT_EMAIL: "bot2@x", JIRA_API_TOKEN: "bt2" });
+  fakeFetch([["do-intekplus.atlassian.net/rest/api/3/myself", () => json({ accountId: "b", displayName: "IntekBot" })]]);
+  const res = mkRes();
+  await me(mkReq({ url: "/api/jira/me?site=do-intekplus" }), res);
+  assert.equal(res.body.connected, true);
+  assert.equal(res.body.mode, "token");
+  assert.equal(res.body.name, "IntekBot");
+  assert.equal(res.body.site, "do-intekplus.atlassian.net");
+  assert.deepEqual(res.body.sites.map((x) => [x.key, x.token]), [["sciamat", false], ["do-intekplus", true]]);
+});
+
 test("등록: 권한이 없으면 프로젝트 권한 안내", async () => {
   fakeFetch([["/createmeta/", () => json({}, 403)]]);
   const res = mkRes();
@@ -323,10 +358,10 @@ test("등록: 연결이 없고 공용 토큰만 있으면 예전처럼 토큰으
 test("내 연결: 쿠키가 있으면 이름, 없으면 connected=false", async () => {
   let res = mkRes();
   await me(mkReq({ cookie: session() }), res);
-  assert.deepEqual(res.body, { connected: true, name: "홍길동", site: "sciamat.atlassian.net" });
+  assert.equal(res.body.connected, true); assert.equal(res.body.mode, "oauth"); assert.equal(res.body.name, "홍길동"); assert.equal(res.body.site, "sciamat.atlassian.net");
   res = mkRes();
   await me(mkReq(), res);
-  assert.deepEqual(res.body, { connected: false, available: true });
+  assert.equal(res.body.connected, false); assert.equal(res.body.available, true); assert.equal(res.body.selected, "sciamat");
 });
 
 test("연결 끊기: 쿠키 두 개를 지운다 · 다른 사이트면 403", () => {

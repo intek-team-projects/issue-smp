@@ -95,6 +95,7 @@
     <div class="sb-profile">
       <span class="prof-ini" id="profIni" aria-hidden="true"></span>
       <span class="prof-name" id="profName"></span>
+      <button type="button" class="jira-chip" id="jiraChip" title="Jira 연결 설정">Jira 연결</button>
       <button type="button" class="sb-icon" id="profSettings" title="설정" aria-label="사용자 설정">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
@@ -270,6 +271,13 @@
       <input id="setName" maxlength="40" autocomplete="name" placeholder="예: 홍길동">
       <p class="dlg-help">NOTE 반영자 이름으로 쓰입니다. 이 브라우저에만 저장됩니다.</p>
     </div>
+    <fieldset class="dlg-field set-jira">
+      <legend>Jira 연결</legend>
+      <p class="dlg-help">반영한 NOTE를 이슈로 만들 Jira 사이트를 고르세요. 이 브라우저에만 저장됩니다.</p>
+      <label class="set-site"><input type="radio" name="jiraSite" value="sciamat"><span class="set-site-txt"><b>sciamat.atlassian.net</b><small id="siteSt-sciamat" class="set-site-st"></small></span></label>
+      <label class="set-site"><input type="radio" name="jiraSite" value="do-intekplus"><span class="set-site-txt"><b>do-intekplus.atlassian.net</b><small id="siteSt-do-intekplus" class="set-site-st"></small></span></label>
+      <div class="set-jira-row"><button type="button" class="jira-chip" id="setJiraBtn">Jira 연결</button><span id="setJiraHelp" class="dlg-help"></span></div>
+    </fieldset>
     <div class="dlg-actions">
       <button type="button" class="btn" data-close>취소</button>
       <button type="submit" class="btn primary" value="ok">저장</button>

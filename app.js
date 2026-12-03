@@ -787,7 +787,8 @@ function renderNoteState() {
     meta.innerHTML = "";
   }
   meta.insertAdjacentHTML("beforeend", jiraConnLine());
-  $("npJiraLogin")?.addEventListener("click", () => connectJira(cur));
+  $("npJiraLogin")?.addEventListener("click", () => startJira(cur));
+  $("npJiraSet")?.addEventListener("click", () => openSettings(true));
   $("npJiraSwitch")?.addEventListener("click", () => connectJira(cur, true));
   $("npJiraOut")?.addEventListener("click", disconnectJira);
   const hist = n.history || [];
@@ -981,7 +982,8 @@ async function pushJira(c) {
   try {
     const r = await fetch(JIRA_API, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fields: n.fields, note: n.committed_content, title: c.title, issue_key: n.jira.key || "" }),
+      body: JSON.stringify({ fields: n.fields, note: n.committed_content, title: c.title, site: jiraSite(),
+                             issue_key: (n.jira.site || "sciamat") === jiraSite() ? n.jira.key || "" : "" }),
     }).catch(() => { throw new Error("Jira 등록 서버에 연결하지 못했습니다"); });
     const d = await r.json().catch(() => ({ error: `Jira 등록 서버 응답 오류(${r.status})` }));
     if (d.need_login) {   // 이 브라우저에 연결된 Jira 계정이 없다 — 연결 단추를 보여 준다
@@ -994,7 +996,7 @@ async function pushJira(c) {
     }
     if (!r.ok || d.error) throw new Error(d.error || `Jira 등록 실패(${r.status})`);
     if (c.note?.version !== version) return;   // 그 사이 다시 반영됐다
-    c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [] };
+    c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [], site: jiraSite() };
     toast(`Jira ${d.key} ${d.updated ? "이슈를 고쳤습니다" : "이슈를 만들었습니다"}`);
   } catch (err) {
     if (c.note?.version !== version) return;
@@ -1015,23 +1017,43 @@ const JIRA_REASON = {
   site: "이 Atlassian 계정으로는 sciamat Jira에 들어갈 수 없습니다. 「다른 계정으로」를 눌러 sciamat 계정으로 로그인해 주세요",
   network: "Jira 서버에 연결하지 못했습니다",
 };
-let jiraUser = null;   // { connected, name } — 모르면 null
-async function loadJiraUser() {
+let jiraUser = null;   // 고른 사이트의 연결 상태 { connected, mode, name, site, available, sites } — 모르면 null
+// 연결할 Jira 사이트(설정에서 고름 · 이 브라우저에만 저장)
+const JIRA_SITES = { sciamat: "sciamat.atlassian.net", "do-intekplus": "do-intekplus.atlassian.net" };
+const jiraSite = () => (JIRA_SITES[ui.jiraSite] ? ui.jiraSite : "sciamat");
+async function fetchJiraState(site) {
   try {
-    const r = await fetch("/api/jira/me", { cache: "no-store" });
-    jiraUser = r.ok ? await r.json() : null;
-  } catch { jiraUser = null; }
+    const r = await fetch(`/api/jira/me?site=${encodeURIComponent(site)}`, { cache: "no-store" });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+async function loadJiraUser() {
+  jiraUser = await fetchJiraState(jiraSite());
+  renderJiraChip();
   if (cur) renderNoteState();
   return jiraUser;
 }
+// 사이드바 아래 「Jira 연결 / Jira 연결완료」 — 누르면 설정
+function renderJiraChip() {
+  const b = $("jiraChip");
+  if (!b) return;
+  const on = !!jiraUser?.connected;
+  b.classList.toggle("ok", on);
+  b.textContent = on ? "Jira 연결완료" : "Jira 연결";
+  b.title = on ? `${JIRA_SITES[jiraSite()]} · ${jiraUser.name || ""} — 눌러서 설정` : `${JIRA_SITES[jiraSite()]}에 연결 — 눌러서 설정`;
+}
 // NOTE 패널의 Jira 연결 상태 — 연결됐으면 '연결 완료 · 이름', 아니면 연결 단추
 function jiraConnLine() {
-  const u = jiraUser;
+  const u = jiraUser, site = JIRA_SITES[jiraSite()];
   if (u?.connected) {
-    return `<div class="np-sync np-conn ok">Jira 연결 완료 · ${esc(u.name || "내 계정")}${u.site ? ` <span class="np-jira-note">(${esc(u.site)})</span>` : ""} · <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button></div>`;
+    return `<div class="np-sync np-conn ok">Jira 연결완료 · ${esc(u.name || "내 계정")} <span class="np-jira-note">(${esc(u.site || site)})</span>${u.mode === "oauth" ? ` · <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button>` : ""} · <button type="button" class="link-btn" id="npJiraSet">설정</button></div>`;
   }
-  if (u && u.available === false) return "";   // 서버에 Jira 연결 설정이 없음
-  return `<div class="np-sync np-conn">Jira 연결 안 됨 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button> · <button type="button" class="link-btn" id="npJiraSwitch" title="브라우저에 로그인된 Atlassian 계정을 로그아웃하고 다른 계정으로 연결합니다">다른 계정으로</button></div>`;
+  return `<div class="np-sync np-conn"><button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button> <span class="np-jira-note">(${esc(site)})</span>${u?.available ? ` · <button type="button" class="link-btn" id="npJiraSwitch" title="브라우저에 로그인된 Atlassian 계정을 로그아웃하고 다른 계정으로 연결합니다">다른 계정으로</button>` : ""}${u?.error ? ` — ${esc(u.error)}` : ""} · <button type="button" class="link-btn" id="npJiraSet">설정</button></div>`;
+}
+// 「Jira 연결」 — 개인 계정 연결이 되는 사이트면 Atlassian 로그인으로, 아니면 설정 창(사이트 고르기)
+function startJira(convId) {
+  if (jiraUser?.available) connectJira(convId);
+  else openSettings(true);
 }
 function connectJira(convId, switchAccount) {
   const url = switchAccount ? `${JIRA_LOGIN}?switch=1` : JIRA_LOGIN;
@@ -1042,9 +1064,8 @@ function connectJira(convId, switchAccount) {
 }
 async function disconnectJira() {
   await fetch("/api/jira/logout", { method: "POST" }).catch(() => {});
-  jiraUser = { connected: false };
   toast("Jira 연결을 끊었습니다");
-  if (cur) renderNoteState();
+  loadJiraUser();
 }
 function takeJiraRetry() {
   let id = "";
@@ -1100,10 +1121,56 @@ function renderProfile() {
   $("profIni").textContent = $("railProf").textContent = name ? name.slice(0, 1) : "?";
 }
 const setDlg = $("setDlg");
-function openSettings() { $("setName").value = ui.profileName || ""; setDlg.showModal(); $("setName").focus(); }
-$("profSettings").onclick = openSettings;
+function openSettings(jiraFocus) {
+  $("setName").value = ui.profileName || "";
+  for (const r of document.querySelectorAll('input[name="jiraSite"]')) r.checked = r.value === jiraSite();
+  setDlg.showModal();
+  (jiraFocus === true ? document.querySelector('input[name="jiraSite"]:checked') : $("setName"))?.focus();
+  refreshSiteStates();
+}
+$("profSettings").onclick = () => openSettings();
+$("jiraChip").onclick = () => openSettings(true);
+const setSite = () => document.querySelector('input[name="jiraSite"]:checked')?.value || jiraSite();
+// 설정 창 — 사이트마다 연결 상태, 고른 사이트의 「Jira 연결 / Jira 연결완료」
+let siteStates = {};
+async function refreshSiteStates() {
+  const keys = Object.keys(JIRA_SITES);
+  for (const k of keys) { const el = $(`siteSt-${k}`); if (el) { el.textContent = "확인 중…"; el.className = "set-site-st"; } }
+  const res = await Promise.all(keys.map(fetchJiraState));
+  siteStates = Object.fromEntries(keys.map((k, i) => [k, res[i]]));
+  for (const k of keys) {
+    const st = siteStates[k], el = $(`siteSt-${k}`);
+    if (!el) continue;
+    el.textContent = st?.connected ? `연결완료 · ${st.name || ""}${st.mode === "token" ? " (공용 계정)" : ""}`
+      : st?.available ? "개인 계정 연결 필요" : st?.error ? st.error : "서버에 접속 정보 없음";
+    el.className = `set-site-st${st?.connected ? " ok" : ""}`;
+  }
+  renderSetJira();
+}
+function renderSetJira() {
+  const k = setSite(), st = siteStates[k], b = $("setJiraBtn");
+  const on = !!st?.connected;
+  b.textContent = on ? "Jira 연결완료" : "Jira 연결";
+  b.classList.toggle("ok", on);
+  b.disabled = on || (!!st && !st.available);
+  $("setJiraHelp").textContent = on ? `반영한 NOTE가 ${JIRA_SITES[k]}의 TCW 프로젝트에 이슈로 만들어집니다.`
+    : st?.available ? "「Jira 연결」을 눌러 이 사이트의 내 Atlassian 계정으로 연결하세요."
+    : st ? "이 사이트는 서버에 접속 정보가 없어 연결할 수 없습니다." : "";
+}
+document.querySelectorAll('input[name="jiraSite"]').forEach((r) => r.addEventListener("change", renderSetJira));
+$("setJiraBtn").onclick = () => {
+  ui.jiraSite = setSite(); saveUi();
+  if (siteStates[ui.jiraSite]?.available) { setDlg.close(); connectJira(cur); }
+};
 setDlg.addEventListener("click", (e) => { if (e.target === setDlg || e.target.closest("[data-close]")) setDlg.close(); });
-$("setForm").addEventListener("submit", () => { ui.profileName = $("setName").value.trim(); saveUi(); renderProfile(); toast("설정을 저장했습니다"); });
+$("setForm").addEventListener("submit", () => {
+  const before = jiraSite();
+  ui.profileName = $("setName").value.trim();
+  ui.jiraSite = setSite();
+  saveUi(); renderProfile();
+  toast(before !== jiraSite() ? `설정을 저장했습니다 · Jira: ${JIRA_SITES[jiraSite()]}` : "설정을 저장했습니다");
+  loadJiraUser();
+});
 
 /* ───────── 사이드바: 질문 히스토리 ───────── */
 function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`).join("\n")}`; }

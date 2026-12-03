@@ -30,3 +30,15 @@ npm run dev     # http://localhost:3000 — 화면 + api/*.js 함께 실행
 - Atlassian 개발자 콘솔 앱 `issue-smp`: 권한 `read:jira-work`·`write:jira-work`·`read:jira-user`, 콜백 `https://issue-smp.vercel.app/api/jira/callback`, 배포 상태 「Sharing within organization」.
 - 연결 정보는 서버에 저장하지 않습니다. 암호화한 쿠키로 각자 브라우저에만 둡니다. `JIRA_CLIENT_SECRET`을 바꾸면 모든 연결이 풀립니다.
 - 로컬에서 연결까지 시험하려면 콘솔 앱에 `http://localhost:3000/api/jira/callback`을 콜백으로 더 넣고 `.env`에 `JIRA_REDIRECT_URI`를 같은 값으로 넣습니다. 연결이 없고 `JIRA_TOKEN`이 있으면 예전처럼 토큰 주인 이름으로 등록됩니다.
+
+## Jira 사이트 고르기(설정)
+
+사이드바 아래 「Jira 연결」(연결되면 「Jira 연결완료」) 또는 ⚙ 설정에서 이슈를 만들 Jira 사이트를 고릅니다(브라우저마다 저장).
+
+| 사이트 | 공용(봇) 토큰 환경 변수 |
+|---|---|
+| sciamat.atlassian.net | `JIRA_DOMAIN`, `JIRA_EMAIL`, `JIRA_TOKEN`, `JIRA_PROJECT`(기본 TCW) |
+| do-intekplus.atlassian.net | `ATLASSIAN_DOMAIN`, `JIRA_BOT_EMAIL`, `JIRA_API_TOKEN`, `JIRA_DO_PROJECT`(기본 TCW) |
+
+- 고른 사이트에 개인 계정(OAuth)으로 연결돼 있으면 그 계정으로, 아니면 그 사이트 공용 토큰으로 만듭니다. 고른 사이트에 접속 정보가 없으면 다른 사이트로 대신 만들지 않습니다.
+- `JIRA_DEFAULT_SITE`: 고르지 않았을 때 쓸 사이트(기본 `sciamat`).

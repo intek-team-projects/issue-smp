@@ -1609,10 +1609,10 @@ function renderFeed(list, st, reload, emptyText) {
       // NNOTE 는 단계(수신·진행·등록·완료) 이모티콘, 출장 일지는 기존 아이콘
       const st = list === nnList ? nnStage(it) : "", S = NN_STAGE[st];
       return `<li class="sb-li"><button type="button" class="sb-item nn${st === "done" ? " done" : ""}${st ? ` st-${st}` : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${S ? ` — 단계: ${S.label}` : ""} — 클릭: 이슈진행·물어보고 진행하기 선택 · 끌어서 놓기">
-        ${S ? `<span class="sb-stage st-${st}" aria-hidden="true">${S.icon}</span><span class="sr-only">${S.label}, </span>`
+        ${S ? `<span class="sb-stage st-${st}">${S.label}</span><span class="sr-only">단계, </span>`
             : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
         <span class="sb-main"><span class="sb-title">${read || S ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
-          <span class="sb-sub">${S ? `<span class="sb-stage-label st-${st}">${S.label}</span> · ` : ""}${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
+          <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
         <span class="sb-who" title="올린 사람: ${esc(nnWho(it))}"><span class="sr-only">올린 사람 </span>${esc(nnWho(it))}</span>
         <span class="sb-grip" aria-hidden="true">${ICON.grip}</span>
@@ -1673,7 +1673,7 @@ function openNnDlg(id) {
   dn.hidden = !dc;
   if (dc) {
     const S = NN_STAGE[nnStage(it)];
-    dn.innerHTML = `<span class="sb-done">${S.icon} ${S.label}</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
+    dn.innerHTML = `<span class="sb-done">${S.label}</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
     dn.querySelector("a").onclick = (e) => { e.preventDefault(); openConv(dc.id, { m: "result" }); };
   }
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");

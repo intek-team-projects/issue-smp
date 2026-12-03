@@ -388,7 +388,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   body.sb-overlay .sb { width: min(var(--sb-open), 86vw); transform: none; visibility: visible; transition: transform .2s; }
   .sb-full { width: 100%; }
   .menu-btn { display: grid; margin-left: -6px; }
-  .conv-title:empty::before { content: "ARGOS"; color: var(--fg); font-weight: 650; }
+  .conv-title:empty::before { content: "ARGO"; color: var(--fg); font-weight: 650; }
   .drop-hint { display: none !important; }
 }
 /* ───────── 상단 바: 대화 화면 전환(이슈진행 ↔ 물어보고 진행하기) ───────── */

@@ -856,10 +856,10 @@ function renderJiraResult(n) {
     : r.error ? `${j.key} · ${r.error}`
     : `${j.key}${r.status ? ` · ${r.status}` : ""}${r.result ? ` · ${r.field}` : r.has_field ? ` · ${r.field} 비어 있음` : " · 조치결과 필드 없음"} · ${fmtTime(r.at)}`;
   $("npResLoad").disabled = !j.key || !!r.loading;
-  // 조치결과가 비어 있으면 최종 반영을 막는다
+  // 조치결과가 비어 있으면 RAG반영을 막는다
   const hasResult = !!(same && (r.result || "").trim());
   $("npFinal").disabled = !hasResult;
-  $("npFinal").title = hasResult ? "" : "Jira 조치결과가 있어야 최종 반영할 수 있습니다";
+  $("npFinal").title = hasResult ? "" : "Jira 조치결과가 있어야 RAG반영을 할 수 있습니다";
 }
 async function loadJiraResult(c) {
   const n = c?.note, key = n?.jira?.key;
@@ -884,17 +884,17 @@ async function loadJiraResult(c) {
   if (cur === c.id) renderJiraResult(c.note);
 }
 $("npResLoad").onclick = () => loadJiraResult(cur && getConv(cur));
-// 최종 반영 — 세부 기능은 나중에 정의한다. 지금은 최종 반영 시각만 남겨 NNOTE 단계를 '완료'로 바꾼다
+// RAG반영 — 세부 기능은 나중에 정의한다. 지금은 RAG반영 시각만 남겨 NNOTE 단계를 '완료'로 바꾼다
 $("npFinal").onclick = () => {
   const c = cur && getConv(cur), n = c?.note;
   if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
-  if (!(n.jira_result?.key === n.jira.key && (n.jira_result.result || "").trim())) { toast("조치결과가 없어 최종 반영할 수 없습니다"); return; }
+  if (!(n.jira_result?.key === n.jira.key && (n.jira_result.result || "").trim())) { toast("조치결과가 없어 RAG반영을 할 수 없습니다"); return; }
   n.final_at = Date.now();
   n.final_version = n.version;
   n.final_by = n.committed_by || "";
   saveConvs();
   renderNnote();
-  toast("최종 반영했습니다 · NNOTE 단계: 완료");
+  toast("RAG반영을 했습니다 · NNOTE 단계: 완료");
 };
 npText.addEventListener("input", renderNoteState);
 
@@ -970,7 +970,7 @@ function convNnoteItems(c) {
 const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv(id);
 
 // NNOTE 수신 항목의 단계 — 수신(아직 안 엶) → 대기(열어 봤지만 진행을 고르지 않음)
-//   → 진행(「이슈진행」·「물어보고 진행하기」를 누름) → 등록(지라등록됨) → 완료(최종 반영)
+//   → 진행(「이슈진행」·「물어보고 진행하기」를 누름) → 등록(지라등록됨) → 완료(RAG반영)
 //   그 항목에서 만든 이슈진행 또는 그 항목이 들어간 대화 중 가장 앞선 단계로 본다
 const NN_STAGE = {
   recv: { label: "수신", icon: "📥" }, wait: { label: "대기", icon: "⏸️" }, prog: { label: "진행", icon: "🔧" },

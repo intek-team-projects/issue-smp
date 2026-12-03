@@ -254,6 +254,9 @@ body.sb-collapsed .sb-rail { display: flex; }
 
 .sb-top { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 10px 0 16px; flex: none; }
 .sb-brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; color: var(--fg); text-decoration: none; border-radius: 8px; }
+.brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.brand-name { letter-spacing: .04em; }
+.brand-sub { font-size: 10.5px; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sb-new {
   display: flex; align-items: center; gap: 8px; flex: none; height: 38px; margin: 2px 12px 8px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg);
@@ -385,7 +388,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   body.sb-overlay .sb { width: min(var(--sb-open), 86vw); transform: none; visibility: visible; transition: transform .2s; }
   .sb-full { width: 100%; }
   .menu-btn { display: grid; margin-left: -6px; }
-  .conv-title:empty::before { content: "웍스옵스"; color: var(--fg); font-weight: 650; }
+  .conv-title:empty::before { content: "ARGOS"; color: var(--fg); font-weight: 650; }
   .drop-hint { display: none !important; }
 }
 /* ───────── 상단 바: 대화 화면 전환(이슈진행 ↔ 물어보고 진행하기) ───────── */

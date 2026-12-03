@@ -1,24 +1,32 @@
 // NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 16개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
 // 이미 만든 이슈가 있으면 그 이슈를 고친다(다시 반영).
+// 누구 이름으로 만드나:
+//   1) 화면에서 「Jira 연결」을 한 사람 — 그 사람 계정으로 만든다(lib/jira-auth.js, JIRA_CLIENT_ID·JIRA_CLIENT_SECRET)
+//   2) 연결이 없고 공용 토큰이 설정돼 있으면 — 토큰 주인 이름으로 만든다(로컬 시험용: JIRA_DOMAIN, JIRA_EMAIL, JIRA_TOKEN)
+//   둘 다 없으면 need_login 으로 답해 화면이 연결 단추를 보여 준다.
 // 접속 정보는 환경 변수에만 둔다(로컬 .env · 배포는 Vercel 환경 변수) — 코드·화면·저장소에 없음.
-//   JIRA_DOMAIN, JIRA_EMAIL, JIRA_TOKEN, JIRA_PROJECT(기본 TCW), JIRA_ISSUE_TYPE(기본 일반요청)
+//   JIRA_PROJECT(기본 TCW), JIRA_ISSUE_TYPE(기본 일반요청)
+import { clearSession, getSession, oauthReady, sameOrigin } from "../lib/jira-auth.js";
+
 const clean = (v) => String(v || "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "");
-const cfg = () => ({
-  domain: clean(process.env.JIRA_DOMAIN).replace(/\/+$/, ""),
-  email: clean(process.env.JIRA_EMAIL),
-  token: clean(process.env.JIRA_TOKEN),
-  project: clean(process.env.JIRA_PROJECT) || "TCW",
-  issueType: clean(process.env.JIRA_ISSUE_TYPE) || "일반요청",
-});
+const base = () => ({ project: clean(process.env.JIRA_PROJECT) || "TCW", issueType: clean(process.env.JIRA_ISSUE_TYPE) || "일반요청" });
+function tokenCfg() {
+  const domain = clean(process.env.JIRA_DOMAIN).replace(/\/+$/, ""), email = clean(process.env.JIRA_EMAIL), token = clean(process.env.JIRA_TOKEN);
+  if (!domain || !email || !token) return null;
+  return { ...base(), mode: "token", api: domain, browse: domain, cacheKey: domain,
+           auth: "Basic " + Buffer.from(`${email}:${token}`).toString("base64") };
+}
+const oauthCfgOf = (s) => ({ ...base(), mode: "oauth", api: `https://api.atlassian.com/ex/jira/${s.cloud}`, browse: `https://${s.site}`,
+                              cacheKey: s.cloud, auth: `Bearer ${s.at}` });
 
 // Jira 필드(일반요청 화면) — 이름으로 찾는다(필드 ID 는 사이트마다 다르므로 실행 중에 createmeta 로 확인)
 const JF = { country: "Country", model: "Model", branch: "Branch", requester: "고객사 요청자", received: "접수날짜", supportType: "Support Type", site: "Site" };
 
-let metaCache = null;   // { at, issueTypeId, fields: {name → {id, type, items, allowed:[{id,name}]}} }
+const metaCache = new Map();   // 사이트별 { at, issueTypeId, fields: {name → {id, type, items, allowed:[{id,name}]}} }
 async function jira(c, path, init = {}) {
-  const r = await fetch(c.domain + path, {
+  const r = await fetch(c.api + path, {
     ...init,
-    headers: { Authorization: "Basic " + Buffer.from(`${c.email}:${c.token}`).toString("base64"), Accept: "application/json",
+    headers: { Authorization: c.auth, Accept: "application/json",
                ...(init.body ? { "Content-Type": "application/json" } : {}) },
   });
   const text = await r.text();
@@ -27,7 +35,9 @@ async function jira(c, path, init = {}) {
   return { ok: r.ok, status: r.status, data };
 }
 async function meta(c) {
-  if (metaCache && Date.now() - metaCache.at < 10 * 60e3) return metaCache;
+  const key = `${c.cacheKey}|${c.project}|${c.issueType}`;
+  const hit = metaCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit;
   const t = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes`);
   if (!t.ok) throw Object.assign(new Error(`프로젝트 ${c.project} 이슈 유형을 읽지 못했습니다`), { status: t.status });
   const type = (t.data?.issueTypes || t.data?.values || []).find((x) => x.name === c.issueType);
@@ -40,8 +50,9 @@ async function meta(c) {
                        allowed: (x.allowedValues || []).map((v) => ({ id: v.id, name: v.name || v.value || "" })) };
     if (x.fieldId === "priority") fields.__priority = fields[x.name];
   }
-  metaCache = { at: Date.now(), issueTypeId: type.id, fields };
-  return metaCache;
+  const m = { at: Date.now(), issueTypeId: type.id, fields };
+  metaCache.set(key, m);
+  return m;
 }
 
 // 보기 목록에서 값 고르기 — 정확히 같거나, 괄호 안 이름·포함 관계·별칭으로 맞춘다. 못 맞추면 null(설명에만 남긴다)
@@ -120,13 +131,14 @@ const LABELS = [["summary", "Summary"], ["description", "Description"], ["priori
 
 export default async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "POST만 지원합니다" }); return; }
-  const origin = req.headers.origin;
-  if (origin && origin !== `https://${req.headers.host}` && !/^http:\/\/localhost(:\d+)?$/.test(origin)) {
-    res.status(403).json({ error: "허용되지 않은 요청입니다" }); return;
+  if (!sameOrigin(req)) { res.status(403).json({ error: "허용되지 않은 요청입니다" }); return; }
+  const s = await getSession(req, res).catch(() => null);
+  const c = s ? oauthCfgOf(s) : tokenCfg();
+  if (!c) {
+    if (oauthReady()) { res.status(401).json({ error: "Jira 계정을 연결해야 등록할 수 있습니다", need_login: true }); return; }
+    res.status(503).json({ error: "Jira 연동이 아직 설정되지 않았습니다(서버 환경 변수 없음)" }); return;
   }
-  const c = cfg();
-  if (!c.domain || !c.email || !c.token) { res.status(503).json({ error: "Jira 연동이 아직 설정되지 않았습니다(서버 환경 변수 없음)" }); return; }
-  if (!/^https:\/\/[a-z0-9-]+\.atlassian\.net$/.test(c.domain)) { res.status(503).json({ error: "Jira 주소 설정이 올바르지 않습니다" }); return; }
+  if (c.mode === "token" && !/^https:\/\/[a-z0-9-]+\.atlassian\.net$/.test(c.api)) { res.status(503).json({ error: "Jira 주소 설정이 올바르지 않습니다" }); return; }
 
   const body = typeof req.body === "string" ? safeJson(req.body) : req.body;
   const v = {};
@@ -143,18 +155,23 @@ export default async function handler(req, res) {
     if (key && key.startsWith(`${c.project}-`)) {
       // 다시 반영 — 같은 이슈를 고친다(없어졌으면 새로 만든다)
       const u = await jira(c, `/rest/api/3/issue/${key}`, { method: "PUT", body: JSON.stringify({ fields }) });
-      if (u.ok) { res.status(200).json({ key, url: `${c.domain}/browse/${key}`, updated: true, skipped }); return; }
+      if (u.ok) { res.status(200).json({ key, url: `${c.browse}/browse/${key}`, updated: true, skipped }); return; }
       if (u.status !== 404) throw jiraErr(u);
     }
     const r = await jira(c, "/rest/api/3/issue", { method: "POST",
       body: JSON.stringify({ fields: { project: { key: c.project }, issuetype: { id: m.issueTypeId }, ...fields } }) });
     if (!r.ok) throw jiraErr(r);
-    res.status(200).json({ key: r.data.key, url: `${c.domain}/browse/${r.data.key}`, updated: false, skipped });
+    res.status(200).json({ key: r.data.key, url: `${c.browse}/browse/${r.data.key}`, updated: false, skipped });
   } catch (err) {
     // 서버 로그 — 상태와 Jira 오류 메시지만(요청 본문·접속 정보는 남기지 않는다)
     console.error("create-jira failed:", err?.status ?? "", String(err?.message || "").slice(0, 500));
+    if (c.mode === "oauth" && err?.status === 401) {   // 연결이 풀렸다(허용 취소 등) — 다시 연결하게 한다
+      clearSession(req, res);
+      res.status(401).json({ error: "Jira 연결이 풀렸습니다. 다시 연결해 주세요", need_login: true }); return;
+    }
     const st = err?.status === 401 || err?.status === 403 ? 503 : 502;
-    res.status(st).json({ error: err?.status === 401 ? "Jira 인증에 실패했습니다(토큰 확인 필요)" : err?.status === 403 ? "Jira 권한이 없습니다" : `Jira 등록 실패: ${err?.message || "오류"}` });
+    const denied = c.mode === "oauth" ? `이 계정에는 ${c.project} 프로젝트에 이슈를 만들 권한이 없습니다` : "Jira 권한이 없습니다";
+    res.status(st).json({ error: err?.status === 401 ? "Jira 인증에 실패했습니다(토큰 확인 필요)" : err?.status === 403 ? denied : `Jira 등록 실패: ${err?.message || "오류"}` });
   }
 }
 function jiraErr(r) {

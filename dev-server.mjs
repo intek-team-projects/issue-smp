@@ -25,7 +25,7 @@ function vercelRes(res) {
 
 async function runApi(name, req, res) {
   const file = join(ROOT, "api", `${name}.js`);
-  if (!/^[a-z0-9-]+$/i.test(name) || !existsSync(file)) { res.statusCode = 404; res.end("Not found"); return; }
+  if (!/^[a-z0-9-]+(\/[a-z0-9-]+)?$/i.test(name) || !existsSync(file)) { res.statusCode = 404; res.end("Not found"); return; }
   const chunks = []; for await (const ch of req) chunks.push(ch);
   const raw = Buffer.concat(chunks).toString("utf8");
   req.body = /json/.test(req.headers["content-type"] || "") ? (() => { try { return JSON.parse(raw || "{}"); } catch { return raw; } })() : raw;
@@ -37,7 +37,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const path = decodeURIComponent(url.pathname);
-    if (path.startsWith("/api/")) return await runApi(path.slice(5).replace(/\/+$/, ""), req, res);
+    if (path.startsWith("/api/")) return await runApi(path.slice(5).replace(/\/+$/, ""), req, res);   // api/jira/login 처럼 한 단계 폴더까지
     let file = normalize(join(ROOT, path));
     if (!file.startsWith(ROOT + sep) && file !== ROOT || BLOCK.test(file.slice(ROOT.length))) { res.statusCode = 403; res.end("Forbidden"); return; }
     if (existsSync(file) && (await stat(file)).isDirectory()) file = join(file, "index.html");
@@ -52,5 +52,5 @@ createServer(async (req, res) => {
 }).listen(PORT, () => {
   const on = (k) => (process.env[k] ? "설정됨" : "없음");
   console.log(`웍스옵스 로컬 서버  http://localhost:${PORT}`);
-  console.log(`  CLAUDE_KEY ${on("CLAUDE_KEY")} · JIRA_TOKEN ${on("JIRA_TOKEN")}`);
+  console.log(`  CLAUDE_KEY ${on("CLAUDE_KEY")} · JIRA_TOKEN ${on("JIRA_TOKEN")} · JIRA_CLIENT_ID ${on("JIRA_CLIENT_ID")}`);
 });

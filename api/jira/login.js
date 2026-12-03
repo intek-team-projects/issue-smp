@@ -11,8 +11,11 @@ export default function handler(req, res) {
     audience: "api.atlassian.com", client_id: oauthCfg().id, scope: SCOPES,
     redirect_uri: redirectUri(req), state, response_type: "code", prompt: "consent",
   });
+  const authorize = `https://auth.atlassian.com/authorize?${q.toString().replace(/\+/g, "%20")}`;   // scope 공백은 %20 으로
+  // 다른 계정으로(?switch=1) — 브라우저에 로그인돼 있는 Atlassian 계정(다른 회사 사이트 계정 등)을 로그아웃하고 로그인 화면부터 연다
+  const sw = /[?&]switch=1(&|$)/.test(String(req.url || ""));
   res.statusCode = 302;
-  res.setHeader("Location", `https://auth.atlassian.com/authorize?${q.toString().replace(/\+/g, "%20")}`);   // scope 공백은 %20 으로
+  res.setHeader("Location", sw ? `https://id.atlassian.com/logout?continue=${encodeURIComponent(authorize)}` : authorize);
   res.setHeader("Cache-Control", "no-store");
   res.end();
 }

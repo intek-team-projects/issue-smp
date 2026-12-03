@@ -96,6 +96,17 @@ test("연결 시작: Atlassian 로 보내고 state 쿠키를 남긴다", () => {
   assert.match(cookies(res)[0], /SameSite=Lax; Secure/);
 });
 
+test("연결 시작: 다른 계정으로(?switch=1)는 Atlassian 로그아웃을 거쳐 허용 화면으로 간다", () => {
+  const res = mkRes();
+  login(mkReq({ url: "/api/jira/login?switch=1" }), res);
+  assert.equal(res.statusCode, 302);
+  const u = new URL(res.headers.location);
+  assert.equal(u.origin + u.pathname, "https://id.atlassian.com/logout");
+  const next = new URL(u.searchParams.get("continue"));
+  assert.equal(next.origin + next.pathname, "https://auth.atlassian.com/authorize");
+  assert.equal(next.searchParams.get("state"), cookieVal(res, "jira_st"));
+});
+
 test("연결 시작: 앱 설정이 없으면 화면으로 돌려보낸다", () => {
   delete process.env.JIRA_CLIENT_ID;
   const res = mkRes();

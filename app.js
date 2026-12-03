@@ -779,11 +779,12 @@ function renderNoteState() {
       ? ` · ${esc(jiraUser.name || "내")} 계정 <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button>` : "";
     meta.insertAdjacentHTML("beforeend", `<div class="np-sync np-jira ${jDone ? "ok" : ""}">${
       j.status === "sending" ? "Jira 등록 중…"
-      : j.status === "login" ? `Jira 계정을 연결하면 내 이름으로 등록됩니다 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button>`
+      : j.status === "login" ? `Jira 계정을 연결하면 내 이름으로 등록됩니다 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button> · <button type="button" class="link-btn" id="npJiraSwitch" title="브라우저에 로그인된 Atlassian 계정을 로그아웃하고 다른 계정으로 연결합니다">다른 계정으로</button>`
       : jDone ? `Jira <a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.key)}</a> 등록됨${j.skipped?.length ? ` · ${esc(j.skipped.join(", "))}는 보기에 없어 설명에만 기록` : ""}`
       : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>`}${who}</div>`);
     $("npJiraRetry")?.addEventListener("click", () => pushJira(getConv(cur)));
     $("npJiraLogin")?.addEventListener("click", () => connectJira(cur));
+    $("npJiraSwitch")?.addEventListener("click", () => connectJira(cur, true));
     $("npJiraOut")?.addEventListener("click", disconnectJira);
     $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
   } else {
@@ -1011,7 +1012,7 @@ const JIRA_REASON = {
   denied: "Jira 연결을 취소했습니다",
   state: "연결 시간이 지났습니다. 다시 눌러 주세요",
   token: "Jira 연결에 실패했습니다. 다시 눌러 주세요",
-  site: "이 계정으로는 회사 Jira에 들어갈 수 없습니다",
+  site: "이 Atlassian 계정으로는 sciamat Jira에 들어갈 수 없습니다. 「다른 계정으로」를 눌러 sciamat 계정으로 로그인해 주세요",
   network: "Jira 서버에 연결하지 못했습니다",
 };
 let jiraUser = null;   // { connected, name } — 모르면 null
@@ -1023,11 +1024,12 @@ async function loadJiraUser() {
   if (cur) renderNoteState();
   return jiraUser;
 }
-function connectJira(convId) {
+function connectJira(convId, switchAccount) {
+  const url = switchAccount ? `${JIRA_LOGIN}?switch=1` : JIRA_LOGIN;
   try { sessionStorage.setItem(JIRA_RETRY, convId || ""); } catch { /* 저장소를 못 써도 연결은 된다 */ }
   // xnotes 화면 안에서는 Atlassian 로그인 화면이 열리지 않으므로 새 창으로 연다
-  if (window.top !== window) { window.open(JIRA_LOGIN, "jira-login", "width=640,height=760"); return; }
-  location.href = JIRA_LOGIN;
+  if (window.top !== window) { window.open(url, "jira-login", "width=640,height=760"); return; }
+  location.href = url;
 }
 async function disconnectJira() {
   await fetch("/api/jira/logout", { method: "POST" }).catch(() => {});

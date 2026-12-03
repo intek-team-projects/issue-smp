@@ -202,6 +202,31 @@ test("등록: Jira 가 401 이면 연결을 지우고 need_login", async () => {
   assert.equal(cookieVal(res, "jira_at"), "");
 });
 
+test("등록: 설정한 이슈 유형(일반요청)이 없으면 프로젝트의 다른 유형 하나로 만든다(하위 작업 제외)", async () => {
+  const calls = fakeFetch([
+    ["/createmeta/TCW/issuetypes/20", () => json({ fields: [{ fieldId: "summary", name: "Summary", schema: { type: "string" } }] })],
+    ["/createmeta/TCW/issuetypes", () => json({ issueTypes: [{ id: "19", name: "Sub-task", subtask: true }, { id: "20", name: "Task" }] })],
+    ["/rest/api/3/issue", () => json({ key: "TCW-8" }, 201)]]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", cookie: session({ cloud: "cloud-other" }), origin: `https://${HOST}`,
+    body: { fields: [{ key: "summary", value: "시험" }], note: "n", title: "t" } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const post = calls.find((c) => c.init.method === "POST");
+  assert.equal(JSON.parse(post.init.body).fields.issuetype.id, "20");
+});
+
+test("등록: 이슈 유형 이름이 띄어쓰기만 달라도(일반 요청) 그 유형으로 만든다", async () => {
+  const calls = fakeFetch([
+    ["/createmeta/TCW/issuetypes/31", () => json({ fields: [{ fieldId: "summary", name: "Summary", schema: { type: "string" } }] })],
+    ["/createmeta/TCW/issuetypes", () => json({ issueTypes: [{ id: "30", name: "Bug" }, { id: "31", name: "일반 요청" }] })],
+    ["/rest/api/3/issue", () => json({ key: "TCW-9" }, 201)]]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", cookie: session({ cloud: "cloud-space" }), origin: `https://${HOST}`,
+    body: { fields: [{ key: "summary", value: "시험" }], note: "n", title: "t" } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(JSON.parse(calls.find((c) => c.init.method === "POST").init.body).fields.issuetype.id, "31");
+});
+
 test("등록: 권한이 없으면 프로젝트 권한 안내", async () => {
   fakeFetch([["/createmeta/", () => json({}, 403)]]);
   const res = mkRes();

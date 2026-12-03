@@ -34,14 +34,22 @@ async function jira(c, path, init = {}) {
   try { data = text ? JSON.parse(text) : null; } catch { /* 본문이 JSON 이 아님 */ }
   return { ok: r.ok, status: r.status, data };
 }
+// 이슈 유형 고르기 — 설정한 이름(기본 일반요청)과 같으면 그것, 띄어쓰기·대소문자·유니코드 조합만 다르면 그것,
+// 그래도 없으면 프로젝트에서 만들 수 있는 유형 중 하나(하위 작업 제외, 이름에 '요청'이 든 것 우선)를 골라 등록이 막히지 않게 한다
+const typeKey = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/s+/g, "");
+function chooseType(types, want) {
+  const ok = types.filter((x) => !x.subtask);
+  return types.find((x) => x.name === want) || types.find((x) => typeKey(x.name) === typeKey(want))
+      || ok.find((x) => /요청|request/i.test(x.name)) || ok[0] || null;
+}
 async function meta(c) {
   const key = `${c.cacheKey}|${c.project}|${c.issueType}`;
   const hit = metaCache.get(key);
   if (hit && Date.now() - hit.at < 10 * 60e3) return hit;
   const t = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes`);
   if (!t.ok) throw Object.assign(new Error(`프로젝트 ${c.project} 이슈 유형을 읽지 못했습니다`), { status: t.status });
-  const type = (t.data?.issueTypes || t.data?.values || []).find((x) => x.name === c.issueType);
-  if (!type) throw Object.assign(new Error(`프로젝트 ${c.project}에 '${c.issueType}' 이슈 유형이 없습니다`), { status: 400 });
+  const type = chooseType(t.data?.issueTypes || t.data?.values || [], c.issueType);
+  if (!type) throw Object.assign(new Error(`프로젝트 ${c.project}에 등록할 수 있는 이슈 유형이 없습니다`), { status: 400 });
   const f = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes/${type.id}?maxResults=200`);
   if (!f.ok) throw Object.assign(new Error("이슈 필드 정보를 읽지 못했습니다"), { status: f.status });
   const fields = {};

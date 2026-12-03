@@ -840,8 +840,16 @@ async function loadJiraResult(c) {
   if (cur === c.id) renderJiraResult(c.note);
 }
 $("npResLoad").onclick = () => loadJiraResult(cur && getConv(cur));
-// 최종 반영 — 기능은 나중에 정의한다(지금은 버튼만)
-$("npFinal").onclick = () => toast("최종 반영 기능은 준비 중입니다");
+// 최종 반영 — 세부 기능은 나중에 정의한다. 지금은 최종 반영 시각만 남겨 NNOTE 단계를 '완료'로 바꾼다
+$("npFinal").onclick = () => {
+  const c = cur && getConv(cur), n = c?.note;
+  if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
+  n.final_at = Date.now();
+  n.final_version = n.version;
+  saveConvs();
+  renderNnote();
+  toast("최종 반영했습니다 · NNOTE 단계: 완료");
+};
 npText.addEventListener("input", renderNoteState);
 
 function saveNoteDraft() {
@@ -914,6 +922,23 @@ function convNnoteItems(c) {
 }
 // NNOTE 수신 항목 하나에 대응하는 이슈진행 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
 const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv(id);
+
+// NNOTE 수신 항목의 단계 — 수신(아직 안 엶) → 진행(눌러서 엶·질문에 씀) → 등록(지라등록됨) → 완료(최종 반영)
+//   그 항목에서 만든 이슈진행 또는 그 항목이 들어간 대화 중 가장 앞선 단계로 본다
+const NN_STAGE = {
+  recv: { label: "수신", icon: "📥" }, prog: { label: "진행", icon: "🔧" },
+  reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" },
+};
+function nnStage(it) {
+  let reg = false;
+  for (const c of convs) {
+    if (!(c.nn_origin === it.id || (c.note?.nnote_ids || convNnoteIds(c)).includes(it.id))) continue;
+    if (c.note?.final_at) return "done";
+    if (c.note?.jira?.status === "done" && c.note.jira.key) reg = true;
+  }
+  if (reg) return "reg";
+  return nnRead(it) || nnUsed(it) || convs.some((c) => c.nn_origin === it.id) ? "prog" : "recv";
+}
 
 async function checkFields(p) {
   const c = getConv(p.convId);
@@ -1043,6 +1068,7 @@ async function pushJira(c) {
     c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [], site: jiraSite() };
     toast(`Jira ${d.key} ${d.updated ? "이슈를 고쳤습니다" : "이슈를 만들었습니다"}`);
     setTimeout(() => loadJiraResult(c), 0);
+    renderNnote();   // NNOTE 단계: 등록
   } catch (err) {
     if (c.note?.version !== version) return;
     c.note.jira = { ...(c.note.jira || {}), status: "error", error: err.message };
@@ -1518,12 +1544,15 @@ function renderFeed(list, st, reload, emptyText) {
   if (!items.length) { list.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
   list.innerHTML = grouped(items, "received_at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
     g.list.map((it) => {
-      const read = nnRead(it), used = nnUsed(it), done = nnDoneConv(it.id);
+      const read = nnRead(it), used = nnUsed(it);
       const tag = it.model || it.source_device;
-      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 이슈진행·물어보고 진행하기 선택 · 끌어서 놓기">
-        ${done ? '<span class="sb-done">완료</span><span class="sr-only">반영 완료, </span>' : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
-        <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
-          <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
+      // NNOTE 는 단계(수신·진행·등록·완료) 이모티콘, 출장 일지는 기존 아이콘
+      const st = list === nnList ? nnStage(it) : "", S = NN_STAGE[st];
+      return `<li class="sb-li"><button type="button" class="sb-item nn${st === "done" ? " done" : ""}${st ? ` st-${st}` : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${S ? ` — 단계: ${S.label}` : ""} — 클릭: 이슈진행·물어보고 진행하기 선택 · 끌어서 놓기">
+        ${S ? `<span class="sb-stage st-${st}" aria-hidden="true">${S.icon}</span><span class="sr-only">${S.label}, </span>`
+            : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
+        <span class="sb-main"><span class="sb-title">${read || S ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
+          <span class="sb-sub">${S ? `<span class="sb-stage-label st-${st}">${S.label}</span> · ` : ""}${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
         ${used ? `<span class="sb-used" title="질문에 사용됨">${ICON.used}<span class="sr-only">질문에 사용됨</span></span>` : ""}
         <span class="sb-who" title="올린 사람: ${esc(nnWho(it))}"><span class="sr-only">올린 사람 </span>${esc(nnWho(it))}</span>
         <span class="sb-grip" aria-hidden="true">${ICON.grip}</span>
@@ -1583,7 +1612,8 @@ function openNnDlg(id) {
   const dc = nnDoneConv(id), dn = $("nnDone");
   dn.hidden = !dc;
   if (dc) {
-    dn.innerHTML = `<span class="sb-done">완료</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
+    const S = NN_STAGE[nnStage(it)];
+    dn.innerHTML = `<span class="sb-done">${S.icon} ${S.label}</span> <a href="?c=${encodeURIComponent(dc.id)}&v=result">${esc(dc.title)}</a>에 반영됨 · v${dc.note.version} · ${fmtFull(dc.note.committed_at)} — 다시 반영할 수 있습니다`;
     dn.querySelector("a").onclick = (e) => { e.preventDefault(); openConv(dc.id, { m: "result" }); };
   }
   const usedId = nnUsed(it), uc = usedId && getConv(usedId), u = $("nnDlgUsed");

@@ -690,3 +690,9 @@ body.np-open .app { margin-right: var(--np-w); }
   color: var(--fg-2); font-size: 11.5px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sb-item.nn .sb-grip { margin-left: -4px; }
+
+/* NOTE 패널 — Jira 연결 상태 · 만든 이슈 링크 */
+.np-conn { color: var(--fg-2); }
+.np-conn.ok { color: #12a37f; font-weight: 600; }
+.np-jira-link { font-weight: 700; color: var(--accent); text-decoration: underline; white-space: nowrap; }
+.np-jira-note { color: var(--muted); font-weight: 400; }

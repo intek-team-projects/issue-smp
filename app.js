@@ -775,25 +775,25 @@ function renderNoteState() {
     }
     const j = n.jira || {};
     const jDone = j.status === "done" && j.version === n.version;
-    const who = jiraUser?.connected && j.status !== "login"
-      ? ` · ${esc(jiraUser.name || "내")} 계정 <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button>` : "";
+    const link = (x) => `<a class="np-jira-link" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.key)} 열기 ↗</a>`;
     meta.insertAdjacentHTML("beforeend", `<div class="np-sync np-jira ${jDone ? "ok" : ""}">${
-      j.status === "sending" ? "Jira 등록 중…"
-      : j.status === "login" ? `Jira 계정을 연결하면 내 이름으로 등록됩니다 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button> · <button type="button" class="link-btn" id="npJiraSwitch" title="브라우저에 로그인된 Atlassian 계정을 로그아웃하고 다른 계정으로 연결합니다">다른 계정으로</button>`
-      : jDone ? `Jira <a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.key)}</a> 등록됨${j.skipped?.length ? ` · ${esc(j.skipped.join(", "))}는 보기에 없어 설명에만 기록` : ""}`
-      : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>`}${who}</div>`);
+      j.status === "sending" ? "Jira 이슈 만드는 중…"
+      : j.status === "login" ? "Jira 계정을 연결하면 이 반영이 Jira 이슈로 만들어집니다"
+      : jDone ? `Jira 이슈 생성됨 · ${link(j)}${j.skipped?.length ? ` <span class="np-jira-note">· ${esc(j.skipped.join(", "))}는 보기에 없어 설명에만 기록</span>` : ""}`
+      : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>${j.key && j.url ? ` · 이전 이슈 ${link(j)}` : ""}`}</div>`);
     $("npJiraRetry")?.addEventListener("click", () => pushJira(getConv(cur)));
-    $("npJiraLogin")?.addEventListener("click", () => connectJira(cur));
-    $("npJiraSwitch")?.addEventListener("click", () => connectJira(cur, true));
-    $("npJiraOut")?.addEventListener("click", disconnectJira);
     $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
   } else {
     meta.innerHTML = "";
   }
+  meta.insertAdjacentHTML("beforeend", jiraConnLine());
+  $("npJiraLogin")?.addEventListener("click", () => connectJira(cur));
+  $("npJiraSwitch")?.addEventListener("click", () => connectJira(cur, true));
+  $("npJiraOut")?.addEventListener("click", disconnectJira);
   const hist = n.history || [];
   $("npHist").hidden = !hist.length;
   $("npHistList").innerHTML = hist.slice().reverse().map((h) =>
-    `<li><details><summary>v${h.version} · ${fmtTime(h.committed_at)} · ${esc(h.committed_by || "")}</summary><div class="np-hist-body">${esc(h.content)}</div></details></li>`).join("");
+    `<li><details><summary>v${h.version} · ${fmtTime(h.committed_at)} · ${esc(h.committed_by || "")}${h.jira?.status === "done" && h.jira.url ? ` · <a href="${esc(h.jira.url)}" target="_blank" rel="noopener noreferrer">${esc(h.jira.key)}</a>` : ""}</summary><div class="np-hist-body">${esc(h.content)}</div></details></li>`).join("");
   $("npSave").disabled = !dirty;
   $("npCommit").disabled = false;   // 반영은 언제든 누를 수 있다(빈 NOTE 면 NNOTE 내용만으로 확인)
 }
@@ -1023,6 +1023,15 @@ async function loadJiraUser() {
   } catch { jiraUser = null; }
   if (cur) renderNoteState();
   return jiraUser;
+}
+// NOTE 패널의 Jira 연결 상태 — 연결됐으면 '연결 완료 · 이름', 아니면 연결 단추
+function jiraConnLine() {
+  const u = jiraUser;
+  if (u?.connected) {
+    return `<div class="np-sync np-conn ok">Jira 연결 완료 · ${esc(u.name || "내 계정")}${u.site ? ` <span class="np-jira-note">(${esc(u.site)})</span>` : ""} · <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button></div>`;
+  }
+  if (u && u.available === false) return "";   // 서버에 Jira 연결 설정이 없음
+  return `<div class="np-sync np-conn">Jira 연결 안 됨 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button> · <button type="button" class="link-btn" id="npJiraSwitch" title="브라우저에 로그인된 Atlassian 계정을 로그아웃하고 다른 계정으로 연결합니다">다른 계정으로</button></div>`;
 }
 function connectJira(convId, switchAccount) {
   const url = switchAccount ? `${JIRA_LOGIN}?switch=1` : JIRA_LOGIN;

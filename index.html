@@ -111,7 +111,7 @@
     <div class="conv-title" id="convTitle"></div>
     <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="대화 화면" hidden>
       <button type="button" role="tab" data-mode="result" aria-selected="false">이슈진행</button>
-      <button type="button" role="tab" data-mode="ask" aria-selected="false">물어보기</button>
+      <button type="button" role="tab" data-mode="ask" aria-selected="false">물어보고 진행하기</button>
     </div>
     <button type="button" id="noteBtn" class="icon-btn note-btn" aria-controls="notePanel" aria-expanded="false" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5H6z M14.5 3.5V7.5h4M9 12h6M9 15.5h6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
@@ -139,7 +139,7 @@
         </button>
         <button type="button" class="choice" data-mode="ask">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
-          <strong>물어보기</strong><span>지난 질문·답변을 보고 이어서 질문합니다</span>
+          <strong>물어보고 진행하기</strong><span>지난 질문·답변을 보고 이어서 질문합니다</span>
         </button>
       </div>
     </section>
@@ -180,7 +180,7 @@
         </button>
         <button type="button" class="choice" id="nnDlgInsert">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
-          <strong>물어보기</strong><span id="nnDlgInsertSub"></span>
+          <strong>물어보고 진행하기</strong><span id="nnDlgInsertSub"></span>
         </button>
       </div>
     </section>
@@ -202,7 +202,7 @@
   </footer>
 </div>
 
-<!-- NOTE 패널: 대화 1건당 NOTE 1개 — 이슈진행·물어보기가 같은 NOTE 를 쓴다 -->
+<!-- NOTE 패널: 대화 1건당 NOTE 1개 — 이슈진행·물어보고 진행하기가 같은 NOTE 를 쓴다 -->
 <aside id="notePanel" class="np" aria-label="NOTE" hidden>
   <div class="np-head">
     <span class="np-title">NOTE</span>

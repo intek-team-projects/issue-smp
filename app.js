@@ -153,7 +153,7 @@ function saveConvs() {
 const getConv = (id) => convs.find((c) => c.id === id);
 let nnOpenId = null;         // 메인(옆 창)에 펼친 NNOTE 수신 항목 ID
 let cur = null;                // 메인에 열린 대화 ID
-let mode = null;               // 대화 화면: null(이슈진행·물어보기 선택) · "result"(이슈진행) · "ask"(물어보기)
+let mode = null;               // 대화 화면: null(이슈진행·물어보고 진행하기 선택) · "result"(이슈진행) · "ask"(물어보고 진행하기)
 const jobs = new Map();        // 대화 ID → 진행 중인 답변 {q, t0, controller} — 다른 대화로 옮겨도 계속된다
 const fails = new Map();       // 대화 ID → 마지막 실패·중지 {q, msg, stopped} (화면에만)
 const curBusy = () => !!(cur && jobs.has(cur));
@@ -405,7 +405,7 @@ function showError(body, msg, retryText) {
 }
 const showStopped = (body) => { body.innerHTML = '<div class="stopped">답변을 중지했습니다.</div>'; };
 
-/* ───────── 메인 영역: 대화 열기·이슈진행·물어보기 ───────── */
+/* ───────── 메인 영역: 대화 열기·이슈진행·물어보고 진행하기 ───────── */
 function setUrl(id, m = null, replace = false) {
   const u = new URL(location.href);
   if (id) u.searchParams.set("c", id); else u.searchParams.delete("c");
@@ -588,7 +588,7 @@ function openConv(id, { push = true, m = null, force = false } = {}) {
   if (id !== cur && !force && !confirmLeave()) return;
   const changed = id !== cur;
   cur = id;
-  mode = m;   // 히스토리에서 열면 먼저 이슈진행·물어보기 선택 화면(CV-01)
+  mode = m;   // 히스토리에서 열면 먼저 이슈진행·물어보고 진행하기 선택 화면(CV-01)
   if (c.unseen) { c.unseen = false; saveConvs(); }
   if (push) setUrl(id, m);
   if (changed) loadNote(c);
@@ -1048,7 +1048,7 @@ qhList.addEventListener("click", (e) => {
   e.preventDefault();
   openConv(a.dataset.id, { m: qhMode(a.dataset.id) });   // 누르면 바로 그 질문·답변 내용을 보여 준다
 });
-// 질문이 있으면 물어보기(질문·답변 내용), 이슈진행로만 만든 기록이면 이슈진행 화면
+// 질문이 있으면 물어보기(질문·답변 내용), 이슈진행으로만 만든 기록이면 이슈진행 화면
 function qhMode(id) { const c = getConv(id); return c && !c.turns.length && !jobs.has(id) && c.result_refs?.length ? "result" : "ask"; }
 
 function startRename(id) {
@@ -1270,7 +1270,7 @@ function renderFeed(list, st, reload, emptyText) {
     g.list.map((it) => {
       const read = nnRead(it), used = nnUsed(it), done = nnDoneConv(it.id);
       const tag = it.model || it.source_device;
-      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 이슈진행·물어보기 선택 · 끌어서 놓기">
+      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 이슈진행·물어보고 진행하기 선택 · 끌어서 놓기">
         ${done ? '<span class="sb-done">완료</span><span class="sr-only">반영 완료, </span>' : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
@@ -1328,7 +1328,7 @@ function openNnDlg(id) {
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
   const rc = nnResultConv(id);
-  $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 이슈진행를 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 이슈진행를 만들고 옆 NOTE에 조치를 적습니다";
+  $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 이슈진행을 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 이슈진행을 만들고 옆 NOTE에 조치를 적습니다";
   $("nnDlgInsertSub").textContent = rc?.turns.length ? `이 수신 정보로 했던 질문 ${rc.turns.length}건을 열어 이어서 질문합니다` : "이 수신 정보를 질문창에 넣어 AI에게 질문합니다";
   const dc = nnDoneConv(id), dn = $("nnDone");
   dn.hidden = !dc;
@@ -1386,7 +1386,7 @@ $("nnDlgInsert").onclick = () => {
   nnOpenId = null;
   renderNnote();
   if (!it) { renderMain(); return; }
-  // 물어보기도 수신 항목별로 따로 — 다른 항목·이전 대화에 이어 붙이지 않고 이 항목의 기록(이슈진행와 같은 기록)에서 묻는다
+  // 물어보기도 수신 항목별로 따로 — 다른 항목·이전 대화에 이어 붙이지 않고 이 항목의 기록(이슈진행과 같은 기록)에서 묻는다
   let c = nnResultConv(id);
   if (!c) {
     const now = Date.now();
@@ -1404,7 +1404,7 @@ $("nnDlgInsert").onclick = () => {
     insertNnote(it);
   } else q.focus();
 };
-// 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(이슈진행·물어보기·반영 필드 확인에 고친 내용이 쓰인다)
+// 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(이슈진행·물어보고 진행하기·반영 필드 확인에 고친 내용이 쓰인다)
 let nnEditing = false;
 function setNnEditing(on) {
   nnEditing = on;

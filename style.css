@@ -388,17 +388,17 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   .conv-title:empty::before { content: "웍스옵스"; color: var(--fg); font-weight: 650; }
   .drop-hint { display: none !important; }
 }
-/* ───────── 상단 바: 대화 화면 전환(이슈진행 ↔ 물어보기) ───────── */
+/* ───────── 상단 바: 대화 화면 전환(이슈진행 ↔ 물어보고 진행하기) ───────── */
 .topbar .conv-title { flex: 1; }
 .mode-tabs { flex: none; display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-.mode-tabs button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--fg-2); cursor: pointer; font-size: 13px; font-weight: 600; }
+.mode-tabs button { height: 28px; padding: 0 12px; white-space: nowrap; border: 0; border-radius: 7px; background: transparent; color: var(--fg-2); cursor: pointer; font-size: 13px; font-weight: 600; }
 .mode-tabs button:hover { color: var(--fg); }
 .mode-tabs button[aria-selected="true"] { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }
 .mode-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .note-btn { position: relative; flex: none; }
 .note-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
-/* 화면별로 질문창은 홈·물어보기에서만 */
+/* 화면별로 질문창은 홈·물어보고 진행하기에서만 */
 body[data-view="chooser"] .composer-wrap, body[data-view="result"] .composer-wrap, body[data-view="nnote"] .composer-wrap { display: none; }
 
 /* ───────── 선택 화면(CV-01) ───────── */

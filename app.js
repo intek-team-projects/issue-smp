@@ -59,6 +59,21 @@ const SUGGESTIONS = SUGGESTION_POOL.flatMap((g) => pick(g.qs, 2).map((q) => ({ c
 const TOOL_NAMES = { issue_search_similar: "유사 사례 검색", issue_aggregate: "집계", issue_list: "목록 조회", issue_get: "상세 조회" };
 
 const $ = (id) => document.getElementById(id);
+
+// Jira 연결을 마치고 돌아온 경우(?jira=connected|error) — 주소에서 지우고 결과만 기억한다.
+// 연결 창이 따로 열렸던 경우(xnotes 화면 안)에는 원래 화면에 알리고 창을 닫는다.
+const JIRA_BACK = (() => {
+  const p = new URLSearchParams(location.search);
+  if (!p.has("jira")) return null;
+  const r = { ok: p.get("jira") === "connected", reason: p.get("reason") || "" };
+  p.delete("jira"); p.delete("reason");
+  history.replaceState(null, "", location.pathname + (p.toString() ? `?${p}` : ""));
+  if (window.opener && window.opener !== window) {
+    try { window.opener.postMessage({ type: "jira-auth", ...r }, location.origin); window.close(); } catch { /* 원래 화면이 닫혔다 */ }
+  }
+  return r;
+})();
+
 const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome"), composer = $("f");
 const nnList = $("nnList"), trList = $("trList"), qhList = $("qhList"), search = $("sbSearch");
 
@@ -760,11 +775,16 @@ function renderNoteState() {
     }
     const j = n.jira || {};
     const jDone = j.status === "done" && j.version === n.version;
+    const who = jiraUser?.connected && j.status !== "login"
+      ? ` · ${esc(jiraUser.name || "내")} 계정 <button type="button" class="link-btn" id="npJiraOut">연결 끊기</button>` : "";
     meta.insertAdjacentHTML("beforeend", `<div class="np-sync np-jira ${jDone ? "ok" : ""}">${
       j.status === "sending" ? "Jira 등록 중…"
+      : j.status === "login" ? `Jira 계정을 연결하면 내 이름으로 등록됩니다 · <button type="button" class="link-btn" id="npJiraLogin">Jira 연결</button>`
       : jDone ? `Jira <a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.key)}</a> 등록됨${j.skipped?.length ? ` · ${esc(j.skipped.join(", "))}는 보기에 없어 설명에만 기록` : ""}`
-      : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>`}</div>`);
+      : `Jira 등록 대기${j.error ? ` — ${esc(j.error)}` : ""} · <button type="button" class="link-btn" id="npJiraRetry">다시 등록</button>`}${who}</div>`);
     $("npJiraRetry")?.addEventListener("click", () => pushJira(getConv(cur)));
+    $("npJiraLogin")?.addEventListener("click", () => connectJira(cur));
+    $("npJiraOut")?.addEventListener("click", disconnectJira);
     $("npResync")?.addEventListener("click", () => syncNote(getConv(cur)));
   } else {
     meta.innerHTML = "";
@@ -963,6 +983,14 @@ async function pushJira(c) {
       body: JSON.stringify({ fields: n.fields, note: n.committed_content, title: c.title, issue_key: n.jira.key || "" }),
     }).catch(() => { throw new Error("Jira 등록 서버에 연결하지 못했습니다"); });
     const d = await r.json().catch(() => ({ error: `Jira 등록 서버 응답 오류(${r.status})` }));
+    if (d.need_login) {   // 이 브라우저에 연결된 Jira 계정이 없다 — 연결 단추를 보여 준다
+      if (c.note?.version !== version) return;
+      jiraUser = { connected: false };
+      c.note.jira = { ...(c.note.jira || {}), status: "login", error: "" };
+      saveConvs();
+      if (cur === c.id) renderNoteState();
+      return;
+    }
     if (!r.ok || d.error) throw new Error(d.error || `Jira 등록 실패(${r.status})`);
     if (c.note?.version !== version) return;   // 그 사이 다시 반영됐다
     c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [] };
@@ -975,6 +1003,55 @@ async function pushJira(c) {
   saveConvs();
   if (cur === c.id) renderNoteState();
 }
+
+// Jira 개인 계정 연결 — 등록하는 이슈는 연결한 사람 이름으로 만들어진다
+const JIRA_LOGIN = "/api/jira/login", JIRA_RETRY = "issue-rag-jira-retry";
+const JIRA_REASON = {
+  config: "Jira 연결 설정이 아직 안 돼 있습니다",
+  denied: "Jira 연결을 취소했습니다",
+  state: "연결 시간이 지났습니다. 다시 눌러 주세요",
+  token: "Jira 연결에 실패했습니다. 다시 눌러 주세요",
+  site: "이 계정으로는 회사 Jira에 들어갈 수 없습니다",
+  network: "Jira 서버에 연결하지 못했습니다",
+};
+let jiraUser = null;   // { connected, name } — 모르면 null
+async function loadJiraUser() {
+  try {
+    const r = await fetch("/api/jira/me", { cache: "no-store" });
+    jiraUser = r.ok ? await r.json() : null;
+  } catch { jiraUser = null; }
+  if (cur) renderNoteState();
+  return jiraUser;
+}
+function connectJira(convId) {
+  try { sessionStorage.setItem(JIRA_RETRY, convId || ""); } catch { /* 저장소를 못 써도 연결은 된다 */ }
+  // xnotes 화면 안에서는 Atlassian 로그인 화면이 열리지 않으므로 새 창으로 연다
+  if (window.top !== window) { window.open(JIRA_LOGIN, "jira-login", "width=640,height=760"); return; }
+  location.href = JIRA_LOGIN;
+}
+async function disconnectJira() {
+  await fetch("/api/jira/logout", { method: "POST" }).catch(() => {});
+  jiraUser = { connected: false };
+  toast("Jira 연결을 끊었습니다");
+  if (cur) renderNoteState();
+}
+function takeJiraRetry() {
+  let id = "";
+  try { id = sessionStorage.getItem(JIRA_RETRY) || ""; sessionStorage.removeItem(JIRA_RETRY); } catch { /* 무시 */ }
+  return id && getConv(id);
+}
+function afterJiraBack(r) {
+  if (!r) return;
+  const c = takeJiraRetry();
+  if (!r.ok) { toast(JIRA_REASON[r.reason] || JIRA_REASON.token); return; }
+  loadJiraUser().then((u) => {
+    toast(u?.name ? `${u.name} 계정으로 Jira를 연결했습니다` : "Jira를 연결했습니다");
+    if (c?.note?.jira?.status === "login") pushJira(c);   // 연결 전에 막혔던 등록을 이어서 한다
+  });
+}
+window.addEventListener("message", (e) => {   // 새 창에서 연결을 마친 경우
+  if (e.origin === location.origin && e.data?.type === "jira-auth") afterJiraBack({ ok: !!e.data.ok, reason: String(e.data.reason || "") });
+});
 
 async function syncNote(c) {
   const n = c?.note;
@@ -1683,6 +1760,7 @@ const start = urlState();
 if (start.id && getConv(start.id)) openConv(start.id, { push: false, m: start.m, force: true });
 else { if (start.id) setUrl(null, null, true); renderMain(); }
 loadNnote();
+if (JIRA_BACK && !(window.opener && window.opener !== window)) afterJiraBack(JIRA_BACK); else loadJiraUser();
 // loadTrip();   // 출장 수신 정보: 당분간 쓰지 않음(index.html 의 secTr·rail-tr 도 hidden)
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
   if (nn.items.some((x) => x.id === it.id)) return;

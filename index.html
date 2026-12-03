@@ -118,6 +118,16 @@
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5H6z M14.5 3.5V7.5h4M9 12h6M9 15.5h6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span>NOTE</span><i class="note-dot" id="noteDot" hidden></i>
     </button>
+    <!-- 지금 연결된 Jira 사이트 — 눌러서 바꾼다 -->
+    <div class="site-sw">
+      <button type="button" id="siteBtn" class="site-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="siteMenu">
+        <i class="site-dot" id="siteDot" aria-hidden="true"></i>
+        <span class="site-lbl">Jira</span>
+        <b class="site-host" id="siteHost">sciamat.atlassian.net</b><b class="site-short" id="siteShort">sciamat</b>
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+      <div class="site-menu" id="siteMenu" role="menu" aria-label="Jira 사이트 선택" hidden></div>
+    </div>
   </header>
 
   <main id="main">

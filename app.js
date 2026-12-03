@@ -1028,6 +1028,7 @@ async function fetchJiraState(site) {
   } catch { return null; }
 }
 async function loadJiraUser() {
+  renderSiteSw();   // 확인 전에도 고른 사이트 이름은 바로 보인다
   jiraUser = await fetchJiraState(jiraSite());
   renderJiraChip();
   if (cur) renderNoteState();
@@ -1041,7 +1042,56 @@ function renderJiraChip() {
   b.classList.toggle("ok", on);
   b.textContent = on ? "Jira 연결완료" : "Jira 연결";
   b.title = on ? `${JIRA_SITES[jiraSite()]} · ${jiraUser.name || ""} — 눌러서 설정` : `${JIRA_SITES[jiraSite()]}에 연결 — 눌러서 설정`;
+  renderSiteSw();
 }
+// 오른쪽 위 — 지금 연결된 Jira 사이트(초록 점 = 연결완료). 눌러서 다른 사이트로 바꾼다
+function renderSiteSw() {
+  const k = jiraSite(), on = !!jiraUser?.connected;
+  $("siteHost").textContent = JIRA_SITES[k];
+  $("siteShort").textContent = k;
+  $("siteDot").className = `site-dot${on ? " ok" : jiraUser ? " off" : ""}`;
+  $("siteBtn").title = `Jira 사이트: ${JIRA_SITES[k]} — ${on ? `연결완료 · ${jiraUser.name || ""}` : jiraUser?.error || "연결 안 됨"} (눌러서 바꾸기)`;
+  $("siteBtn").setAttribute("aria-label", $("siteBtn").title);
+}
+async function openSiteMenu() {
+  const m = $("siteMenu"), keys = Object.keys(JIRA_SITES);
+  const draw = (states) => {
+    m.innerHTML = keys.map((k) => {
+      const st = states?.[k];
+      const txt = !states ? "확인 중…" : st?.connected ? `연결완료 · ${st.name || ""}` : st?.available ? "개인 계정 연결 필요" : st?.error || "서버에 접속 정보 없음";
+      return `<button type="button" role="menuitemradio" aria-checked="${k === jiraSite()}" data-site="${k}">
+        <i class="site-dot${st?.connected ? " ok" : states ? " off" : ""}" aria-hidden="true"></i>
+        <span class="sm-txt"><b>${esc(JIRA_SITES[k])}</b><small>${esc(txt)}</small></span>${k === jiraSite() ? '<span class="sm-check" aria-hidden="true">✓</span>' : ""}</button>`;
+    }).join("") + `<button type="button" role="menuitem" class="sm-set" data-set="1">Jira 설정 열기…</button>`;
+  };
+  draw(null);
+  m.hidden = false;
+  $("siteBtn").setAttribute("aria-expanded", "true");
+  m.querySelector('[aria-checked="true"]')?.focus();
+  const res = await Promise.all(keys.map(fetchJiraState));
+  siteStates = Object.fromEntries(keys.map((k, i) => [k, res[i]]));
+  if (!m.hidden) { draw(siteStates); m.querySelector('[aria-checked="true"]')?.focus(); }
+}
+function closeSiteMenu() {
+  if ($("siteMenu").hidden) return;
+  $("siteMenu").hidden = true;
+  $("siteBtn").setAttribute("aria-expanded", "false");
+}
+$("siteBtn").onclick = (e) => { e.stopPropagation(); $("siteMenu").hidden ? openSiteMenu() : closeSiteMenu(); };
+$("siteMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button");
+  if (!b) return;
+  closeSiteMenu();
+  if (b.dataset.set) { openSettings(true); return; }
+  const k = b.dataset.site;
+  if (!k || k === jiraSite()) return;
+  ui.jiraSite = k; saveUi();
+  toast(`Jira 사이트를 ${JIRA_SITES[k]}로 바꿨습니다`);
+  loadJiraUser();
+});
+document.addEventListener("click", closeSiteMenu);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("siteMenu").hidden) { closeSiteMenu(); $("siteBtn").focus(); } });
 // NOTE 패널의 Jira 연결 상태 — 연결됐으면 '연결 완료 · 이름', 아니면 연결 단추
 function jiraConnLine() {
   const u = jiraUser, site = JIRA_SITES[jiraSite()];

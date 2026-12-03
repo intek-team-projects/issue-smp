@@ -388,7 +388,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   .conv-title:empty::before { content: "웍스옵스"; color: var(--fg); font-weight: 650; }
   .drop-hint { display: none !important; }
 }
-/* ───────── 상단 바: 대화 화면 전환(조치결과 ↔ 물어보기) ───────── */
+/* ───────── 상단 바: 대화 화면 전환(이슈진행 ↔ 물어보기) ───────── */
 .topbar .conv-title { flex: 1; }
 .mode-tabs { flex: none; display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .mode-tabs button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--fg-2); cursor: pointer; font-size: 13px; font-weight: 600; }
@@ -418,7 +418,7 @@ body[data-view="chooser"] .composer-wrap, body[data-view="result"] .composer-wra
 .choice:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--surface); box-shadow: var(--shadow); transform: translateY(-1px); }
 .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ───────── 조치결과 화면 ───────── */
+/* ───────── 이슈진행 화면 ───────── */
 .result-view { display: flex; flex-direction: column; gap: 14px; padding: 28px 0 48px; }
 .rv-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .rv-card h2 { margin: 0 0 10px; font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; }
@@ -512,7 +512,7 @@ body.np-open .app { margin-right: var(--np-w); }
   .note-btn span { display: none; }
   .note-btn { width: 34px; padding: 0; justify-content: center; }
 }
-/* ───────── 조치결과: 끌어 놓은 기록 카드 ───────── */
+/* ───────── 이슈진행: 끌어 놓은 기록 카드 ───────── */
 .result-view { min-height: calc(100vh - 56px); border-radius: var(--radius); }
 .result-view.drop-ready .rv-drop { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .result-view.drop-over .rv-drop { border-style: solid; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -584,7 +584,7 @@ body.np-open .app { margin-right: var(--np-w); }
 .miss-table input::placeholder { color: var(--muted); }
 .dlg-miss .miss-found { margin-bottom: 4px; }
 @media (max-width: 640px) { .miss-table tbody th { width: 42%; font-size: 12.5px; } }
-/* NNOTE 수신 정보(초록) ↔ 질문 히스토리(파랑) — 조치결과 카드와 같은 색으로 구분 */
+/* NNOTE 수신 정보(초록) ↔ 질문 히스토리(파랑) — 이슈진행 카드와 같은 색으로 구분 */
 .sb-sections { gap: 8px; padding: 8px 8px 0; border-top: 0; }
 .sb-sec { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; border-top-width: 3px; }
 .sb-sec + .sb-sec { border-top: 3px solid var(--qh); }
@@ -620,7 +620,7 @@ body.np-open .app { margin-right: var(--np-w); }
 .sb-icon.rail-nn { color: var(--nn); }
 .sb-icon.rail-qh { color: var(--qh); }
 
-/* NNOTE 옆 창: 원문 + 조치결과 / 물어보기 선택 */
+/* NNOTE 옆 창: 원문 + 이슈진행 / 물어보기 선택 */
 .nn-view { display: flex; flex-direction: column; gap: 12px; padding: 28px 0 48px; }
 .nv-top { display: flex; align-items: center; gap: 8px; }
 .nv-kicker { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--nn); }
@@ -651,7 +651,7 @@ body.np-open .app { margin-right: var(--np-w); }
 .nv-done { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--nn-done-soft); color: var(--nn-done); font-size: 13px; font-weight: 600; }
 .nv-done a { color: inherit; }
 
-/* 조치결과의 NNOTE 내용 — 바로 편집 */
+/* 이슈진행의 NNOTE 내용 — 바로 편집 */
 .rc-edit {
   display: block; width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; overflow: hidden;

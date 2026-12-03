@@ -110,7 +110,7 @@
     </button>
     <div class="conv-title" id="convTitle"></div>
     <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="대화 화면" hidden>
-      <button type="button" role="tab" data-mode="result" aria-selected="false">조치결과</button>
+      <button type="button" role="tab" data-mode="result" aria-selected="false">이슈진행</button>
       <button type="button" role="tab" data-mode="ask" aria-selected="false">물어보기</button>
     </div>
     <button type="button" id="noteBtn" class="icon-btn note-btn" aria-controls="notePanel" aria-expanded="false" hidden>
@@ -135,7 +135,7 @@
       <div class="chooser-btns">
         <button type="button" class="choice" data-mode="result">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-          <strong>조치결과</strong><span>왼쪽 기록을 끌어 놓아 내용을 펼쳐 보며 NOTE에 조치를 적습니다</span>
+          <strong>이슈진행</strong><span>왼쪽 기록을 끌어 놓아 내용을 펼쳐 보며 NOTE에 조치를 적습니다</span>
         </button>
         <button type="button" class="choice" data-mode="ask">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
@@ -176,7 +176,7 @@
       <div class="nn-choices" role="group" aria-label="이 수신 정보로 할 일">
         <button type="button" class="choice" id="nnDlgResult">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-          <strong>조치결과</strong><span id="nnDlgResultSub"></span>
+          <strong>이슈진행</strong><span id="nnDlgResultSub"></span>
         </button>
         <button type="button" class="choice" id="nnDlgInsert">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/></svg>
@@ -202,7 +202,7 @@
   </footer>
 </div>
 
-<!-- NOTE 패널: 대화 1건당 NOTE 1개 — 조치결과·물어보기가 같은 NOTE 를 쓴다 -->
+<!-- NOTE 패널: 대화 1건당 NOTE 1개 — 이슈진행·물어보기가 같은 NOTE 를 쓴다 -->
 <aside id="notePanel" class="np" aria-label="NOTE" hidden>
   <div class="np-head">
     <span class="np-title">NOTE</span>

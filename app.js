@@ -153,7 +153,7 @@ function saveConvs() {
 const getConv = (id) => convs.find((c) => c.id === id);
 let nnOpenId = null;         // 메인(옆 창)에 펼친 NNOTE 수신 항목 ID
 let cur = null;                // 메인에 열린 대화 ID
-let mode = null;               // 대화 화면: null(조치결과·물어보기 선택) · "result"(조치결과) · "ask"(물어보기)
+let mode = null;               // 대화 화면: null(이슈진행·물어보기 선택) · "result"(이슈진행) · "ask"(물어보기)
 const jobs = new Map();        // 대화 ID → 진행 중인 답변 {q, t0, controller} — 다른 대화로 옮겨도 계속된다
 const fails = new Map();       // 대화 ID → 마지막 실패·중지 {q, msg, stopped} (화면에만)
 const curBusy = () => !!(cur && jobs.has(cur));
@@ -405,7 +405,7 @@ function showError(body, msg, retryText) {
 }
 const showStopped = (body) => { body.innerHTML = '<div class="stopped">답변을 중지했습니다.</div>'; };
 
-/* ───────── 메인 영역: 대화 열기·조치결과·물어보기 ───────── */
+/* ───────── 메인 영역: 대화 열기·이슈진행·물어보기 ───────── */
 function setUrl(id, m = null, replace = false) {
   const u = new URL(location.href);
   if (id) u.searchParams.set("c", id); else u.searchParams.delete("c");
@@ -464,7 +464,7 @@ function setMode(m, { push = true } = {}) {
 $("modeTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== mode) setMode(b.dataset.mode); });
 $("chooser").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
 
-// 조치결과 화면 — 왼쪽 NNOTE 수신 정보·질문 히스토리 항목을 끌어 놓으면 그 내용을 펼쳐 보여 주고, 옆 NOTE 에 조치를 적는다
+// 이슈진행 화면 — 왼쪽 NNOTE 수신 정보·질문 히스토리 항목을 끌어 놓으면 그 내용을 펼쳐 보여 주고, 옆 NOTE 에 조치를 적는다
 // 놓은 항목은 대화별로 기억한다(c.result_refs = [{type: "nn" | "qh", id, open}])
 const CHEV = '<svg class="rc-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
 function addResultRef(type, id) {
@@ -487,7 +487,7 @@ function nnCard(it, id, r) {
     tag: "NNOTE", title: it.title,
     meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}` +
       `<span class="rc-edited"${edited ? "" : " hidden"}>편집됨 · <button type="button" class="link-btn" data-act="revert">원문으로 되돌리기</button></span>`,
-    // 내용을 바로 고칠 수 있다(원문은 그대로 두고 이 조치결과에만 저장 — 반영 시 고친 내용으로 필드를 확인)
+    // 내용을 바로 고칠 수 있다(원문은 그대로 두고 이 이슈진행에만 저장 — 반영 시 고친 내용으로 필드를 확인)
     body: `<textarea class="rc-edit" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false">${esc(r?.text ?? nnBody(it))}</textarea>`,
   };
 }
@@ -514,7 +514,7 @@ function renderResult(c) {
           <div class="rc-actions">
             ${r.type === "nn" ? '<button type="button" class="ghost-btn" data-act="quote" title="NOTE에 인용">NOTE에 인용</button>' : ""}
             ${r.type === "qh" && getConv(r.id) && r.id !== cur ? '<button type="button" class="ghost-btn" data-act="open" title="이 대화 열기">열기</button>' : ""}
-            <button type="button" class="ghost-btn" data-act="remove" aria-label="조치결과에서 빼기" title="빼기">${ICON.close}</button>
+            <button type="button" class="ghost-btn" data-act="remove" aria-label="이슈진행에서 빼기" title="빼기">${ICON.close}</button>
           </div>
         </div>
         ${card.meta ? `<div class="rc-meta">${card.meta}</div>` : ""}
@@ -524,7 +524,7 @@ function renderResult(c) {
     <div class="rv-drop${refs.length ? "" : " empty"}"${c.nn_origin && refs.length ? " hidden" : ""}>
       <svg viewBox="0 0 24 24" width="${refs.length ? 18 : 28}" height="${refs.length ? 18 : 28}" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       <div><strong>${refs.length ? "더 끌어 놓기" : "왼쪽 기록을 여기로 끌어 놓으세요"}</strong>
-      ${refs.length ? "" : "<span>NNOTE 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '조치결과에 추가'를 쓰세요.</span>"}</div>
+      ${refs.length ? "" : "<span>NNOTE 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '이슈진행에 추가'를 쓰세요.</span>"}</div>
     </div>`;
   // 대화 카드의 질문·답변은 물어보기 화면과 같은 방식으로 그린다(정화된 마크다운)
   rvEl.querySelectorAll('.rc[data-type="qh"]').forEach((sec) => {
@@ -588,7 +588,7 @@ function openConv(id, { push = true, m = null, force = false } = {}) {
   if (id !== cur && !force && !confirmLeave()) return;
   const changed = id !== cur;
   cur = id;
-  mode = m;   // 히스토리에서 열면 먼저 조치결과·물어보기 선택 화면(CV-01)
+  mode = m;   // 히스토리에서 열면 먼저 이슈진행·물어보기 선택 화면(CV-01)
   if (c.unseen) { c.unseen = false; saveConvs(); }
   if (push) setUrl(id, m);
   if (changed) loadNote(c);
@@ -824,7 +824,7 @@ function setBusy(dlg, statusId, busy, msg, isErr = false) {
   st.className = `dlg-status${isErr ? " err" : ""}${busy ? " busy" : ""}`;
 }
 
-// 이 대화에 쓰인 NNOTE 수신 항목: 조치결과에 끌어 놓은 것 + 질문에 넣었던 것
+// 이 대화에 쓰인 NNOTE 수신 항목: 이슈진행에 끌어 놓은 것 + 질문에 넣었던 것
 function convNnoteIds(c) {
   return [...new Set([...(c.result_refs || []).filter((r) => r.type === "nn").map((r) => r.id), ...c.turns.flatMap((t) => t.nnote_refs || [])])];
 }
@@ -846,7 +846,7 @@ function convNnoteItems(c) {
     title: it.title, source_device: it.source_device, model: it.model, received_at: fmtFull(it.received_at), body: edited(it.id) ?? nnBody(it),
   }));
 }
-// NNOTE 수신 항목 하나에 대응하는 조치결과 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
+// NNOTE 수신 항목 하나에 대응하는 이슈진행 기록(그 항목에서 만든 것 → 그 항목이 반영된 것 순)
 const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv(id);
 
 async function checkFields(p) {
@@ -1020,7 +1020,7 @@ $("setForm").addEventListener("submit", () => { ui.profileName = $("setName").va
 /* ───────── 사이드바: 질문 히스토리 ───────── */
 function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`).join("\n")}`; }
 
-// 질문 히스토리에는 질문해서 답변을 받은 대화만 올린다(NNOTE 조치결과만 만든 기록·답변 전 질문은 제외)
+// 질문 히스토리에는 질문해서 답변을 받은 대화만 올린다(NNOTE 이슈진행만 만든 기록·답변 전 질문은 제외)
 const asked = (c) => c.turns.length > 0;
 function renderHistory() {
   const all = convs.filter(asked);
@@ -1048,7 +1048,7 @@ qhList.addEventListener("click", (e) => {
   e.preventDefault();
   openConv(a.dataset.id, { m: qhMode(a.dataset.id) });   // 누르면 바로 그 질문·답변 내용을 보여 준다
 });
-// 질문이 있으면 물어보기(질문·답변 내용), 조치결과로만 만든 기록이면 조치결과 화면
+// 질문이 있으면 물어보기(질문·답변 내용), 이슈진행로만 만든 기록이면 이슈진행 화면
 function qhMode(id) { const c = getConv(id); return c && !c.turns.length && !jobs.has(id) && c.result_refs?.length ? "result" : "ask"; }
 
 function startRename(id) {
@@ -1095,7 +1095,7 @@ function deleteConv(id) {
 const menu = document.createElement("div");
 menu.className = "sb-menu"; menu.setAttribute("role", "menu"); menu.hidden = true;
 menu.innerHTML = `<button type="button" role="menuitem" data-act="rename">${ICON.pen}이름 변경</button>
-  <button type="button" role="menuitem" data-act="result">${ICON.arrow}조치결과에 추가</button>
+  <button type="button" role="menuitem" data-act="result">${ICON.arrow}이슈진행에 추가</button>
   <button type="button" role="menuitem" class="danger" data-act="delete">${ICON.trash}삭제</button>`;
 document.body.appendChild(menu);
 let menuFor = null, menuBtn = null;
@@ -1270,7 +1270,7 @@ function renderFeed(list, st, reload, emptyText) {
     g.list.map((it) => {
       const read = nnRead(it), used = nnUsed(it), done = nnDoneConv(it.id);
       const tag = it.model || it.source_device;
-      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 조치결과·물어보기 선택 · 끌어서 놓기">
+      return `<li class="sb-li"><button type="button" class="sb-item nn${done ? " done" : ""}${it.id === nnOpenId ? " active" : ""}" data-id="${esc(it.id)}" title="${esc(it.title)}${done ? ` — 반영 완료(v${done.note.version}) · 다시 반영 가능` : ""} — 클릭: 이슈진행·물어보기 선택 · 끌어서 놓기">
         ${done ? '<span class="sb-done">완료</span><span class="sr-only">반영 완료, </span>' : `<span class="sb-kind nn${read ? "" : " unread"}" aria-hidden="true">${ICON.nnItem}</span>`}
         <span class="sb-main"><span class="sb-title">${read ? "" : '<span class="sr-only">읽지 않음, </span>'}${esc(it.title)}</span>
           <span class="sb-sub">${fmtTime(it.received_at)}${it.source_device ? ` · ${esc(it.source_device)}` : ""}${tag && tag !== it.source_device ? ` <span class="sb-tag">${esc(tag)}</span>` : ""}</span></span>
@@ -1311,7 +1311,7 @@ function insertNnote(it) {
   if (partial) toast(`일부만 추가됨 — 질문창은 최대 ${QMAX}자입니다`);
 }
 
-// NNOTE 수신 항목을 누르면 옆 창(메인 영역)에 원문과 '조치결과 / 물어보기' 선택을 보여 준다
+// NNOTE 수신 항목을 누르면 옆 창(메인 영역)에 원문과 '이슈진행 / 물어보기' 선택을 보여 준다
 function openNnDlg(id) {
   const it = nnGet(id);
   if (!it) return;
@@ -1328,7 +1328,7 @@ function openNnDlg(id) {
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
   const rc = nnResultConv(id);
-  $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 조치결과를 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 조치결과를 만들고 옆 NOTE에 조치를 적습니다";
+  $("nnDlgResultSub").textContent = rc ? "이 수신 정보의 이슈진행를 열어 내용을 고치고 옆 NOTE에 조치를 적습니다" : "이 수신 정보만 펼친 이슈진행를 만들고 옆 NOTE에 조치를 적습니다";
   $("nnDlgInsertSub").textContent = rc?.turns.length ? `이 수신 정보로 했던 질문 ${rc.turns.length}건을 열어 이어서 질문합니다` : "이 수신 정보를 질문창에 넣어 AI에게 질문합니다";
   const dc = nnDoneConv(id), dn = $("nnDone");
   dn.hidden = !dc;
@@ -1363,7 +1363,7 @@ $("nnDlgResult").onclick = () => {
   nnOpenId = null;
   renderNnote();
   if (!it) { renderMain(); return; }
-  // 조치결과에는 누른 NNOTE 내용만 보여 준다(다른 항목이 쌓이지 않게 수신 항목마다 자기 조치결과 기록을 쓴다)
+  // 이슈진행에는 누른 NNOTE 내용만 보여 준다(다른 항목이 쌓이지 않게 수신 항목마다 자기 이슈진행 기록을 쓴다)
   let c = nnResultConv(id);
   if (!c) {
     const now = Date.now();
@@ -1386,7 +1386,7 @@ $("nnDlgInsert").onclick = () => {
   nnOpenId = null;
   renderNnote();
   if (!it) { renderMain(); return; }
-  // 물어보기도 수신 항목별로 따로 — 다른 항목·이전 대화에 이어 붙이지 않고 이 항목의 기록(조치결과와 같은 기록)에서 묻는다
+  // 물어보기도 수신 항목별로 따로 — 다른 항목·이전 대화에 이어 붙이지 않고 이 항목의 기록(이슈진행와 같은 기록)에서 묻는다
   let c = nnResultConv(id);
   if (!c) {
     const now = Date.now();
@@ -1404,7 +1404,7 @@ $("nnDlgInsert").onclick = () => {
     insertNnote(it);
   } else q.focus();
 };
-// 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(조치결과·물어보기·반영 필드 확인에 고친 내용이 쓰인다)
+// 옆 창 오른쪽 위 '편집' — 내용을 고쳐 저장(이슈진행·물어보기·반영 필드 확인에 고친 내용이 쓰인다)
 let nnEditing = false;
 function setNnEditing(on) {
   nnEditing = on;
@@ -1461,8 +1461,8 @@ const ghost = document.createElement("div");
 ghost.className = "drag-ghost"; ghost.hidden = true;
 document.body.appendChild(ghost);
 // 놓을 수 있는 곳(화면에 보이는 것만)
-//  - NNOTE 항목 → 질문창(질문에 추가) · NOTE 입력란(인용, NT-07) · 조치결과 영역(내용 펼쳐 보기)
-//  - 질문 히스토리 항목 → 조치결과 영역(그 대화의 질문·답변·반영 NOTE 펼쳐 보기)
+//  - NNOTE 항목 → 질문창(질문에 추가) · NOTE 입력란(인용, NT-07) · 이슈진행 영역(내용 펼쳐 보기)
+//  - 질문 히스토리 항목 → 이슈진행 영역(그 대화의 질문·답변·반영 NOTE 펼쳐 보기)
 const rvEl = $("resultView");
 const inside = (el, e) => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
 const visible = (el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0;

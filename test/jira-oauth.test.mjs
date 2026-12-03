@@ -295,7 +295,7 @@ test("등록: 예전 사이트(do-intekplus)에 연결된 쿠키는 지우고 �
 });
 
 test("사이트 선택: do-intekplus 를 고르면 그 사이트 봇 토큰으로 만든다(sciamat 개인 연결은 쓰지 않는다)", async () => {
-  Object.assign(process.env, { ATLASSIAN_DOMAIN: "https://do-intekplus.atlassian.net", JIRA_BOT_EMAIL: "bot@x", JIRA_API_TOKEN: "bt" });
+  Object.assign(process.env, { ATLASSIAN_DOMAIN: "https://do-intekplus.atlassian.net", JIRA_BOT_EMAIL: "bot@x", JIRA_API_TOKEN: "bt", JIRA_DO_PROJECT: "TCW" });
   const calls = fakeFetch([...META, ["/rest/api/3/myself", () => json({ accountId: "bot-1" })], ["/rest/api/3/issue", () => json({ key: "TCW-20" }, 201)]]);
   const res = mkRes();
   await createJira(mkReq({ method: "POST", cookie: session(), origin: `https://${HOST}`,

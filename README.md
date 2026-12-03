@@ -37,8 +37,8 @@ npm run dev     # http://localhost:3000 — 화면 + api/*.js 함께 실행
 
 | 사이트 | 공용(봇) 토큰 환경 변수 |
 |---|---|
-| sciamat.atlassian.net | `JIRA_DOMAIN`, `JIRA_EMAIL`, `JIRA_TOKEN`, `JIRA_PROJECT`(기본 TCW) |
-| do-intekplus.atlassian.net | `ATLASSIAN_DOMAIN`, `JIRA_BOT_EMAIL`, `JIRA_API_TOKEN`, `JIRA_DO_PROJECT`(기본 TCW) |
+| sciamat.atlassian.net | `JIRA_DOMAIN`, `JIRA_EMAIL`, `JIRA_TOKEN`, `JIRA_PROJECT`(기본 TCW), `JIRA_ISSUE_TYPE`(기본 일반요청) |
+| do-intekplus.atlassian.net | `ATLASSIAN_DOMAIN`, `JIRA_BOT_EMAIL`, `JIRA_API_TOKEN`, `JIRA_DO_PROJECT`(기본 TCM2 · [Template] CX Management), `JIRA_DO_ISSUE_TYPE`(기본 Issue&VOC) |
 
 - 고른 사이트에 개인 계정(OAuth)으로 연결돼 있으면 그 계정으로, 아니면 그 사이트 공용 토큰으로 만듭니다. 고른 사이트에 접속 정보가 없으면 다른 사이트로 대신 만들지 않습니다.
 - `JIRA_DEFAULT_SITE`: 고르지 않았을 때 쓸 사이트(기본 `sciamat`).

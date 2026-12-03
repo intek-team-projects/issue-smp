@@ -11,7 +11,7 @@ import { clearSession, getSession, oauthCfg, oauthReady, sameOrigin } from "../l
 import { basicAuth, siteOf, tokenReady } from "../lib/jira-sites.js";
 
 const clean = (v) => String(v || "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "");
-const base = (p) => ({ project: p.project, issueType: clean(process.env.JIRA_ISSUE_TYPE) || "일반요청" });
+const base = (p) => ({ project: p.project, issueType: p.issueType });
 const tokenCfg = (p) => (tokenReady(p) ? { ...base(p), mode: "token", api: p.domain, browse: p.domain, cacheKey: p.domain, auth: basicAuth(p) } : null);
 const oauthCfgOf = (s, p) => ({ ...base(p), mode: "oauth", api: `https://api.atlassian.com/ex/jira/${s.cloud}`, browse: `https://${s.site}`,
                                  cacheKey: s.cloud, auth: `Bearer ${s.at}` });
@@ -100,7 +100,15 @@ function priorityOf(allowed, value) {
   return allowed?.find((a) => a.name === want) || null;
 }
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "").trim());
-const kst = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+const kst = (days = 0) => new Date(Date.now() + 9 * 36e5 + days * 864e5).toISOString().slice(0, 10);
+// AI 가 적은 요청 유형 → do-intekplus Request Type 보기(문제점 및 결함 / 신규·개선 기능 / 셋업 요청)의 열쇠말
+function reqTypeHint(t) {
+  const s = String(t || "");
+  if (/셋업|setup|설치/i.test(s)) return "셋업";
+  if (/신규|개선|improve|feature|enhance|기능 ?추가/i.test(s)) return "신규";
+  if (/bug|결함|문제|오류|에러|defect|issue|장애|기술지원|support/i.test(s)) return "문제점";
+  return "";
+}
 
 // Atlassian 문서 형식(설명)
 const P = (text) => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] });
@@ -125,15 +133,17 @@ function fillRequired(m, f, v, me) {
     if (d.hasDefault && !d.allowed.length && d.type !== "user") continue;   // Jira 가 기본값을 넣는다
     const first = d.allowed[0];
     const nm = d.name || "";
-    const text = /요청자|requester|담당|contact/i.test(nm) ? v.contact : /고객|company|customer|site/i.test(nm) ? v.company
-      : /model|모델/i.test(nm) ? v.model : /country|국가/i.test(nm) ? v.country : "";
+    // Branch 보기는 고객사 이름이다(do-intekplus) — 고객사로 맞추고, 못 맞추면 첫 보기(본사(HQ))
+    const text = /요청자|requester|담당|contact/i.test(nm) ? v.contact : /고객|company|customer|site|branch/i.test(nm) ? v.company
+      : /model|모델/i.test(nm) ? v.model : /country|국가/i.test(nm) ? v.country
+      : /request type|요청 ?유형/i.test(nm) ? reqTypeHint(v.request_type || v.issue_type) : /support type/i.test(nm) ? v.request_type : "";
     if (d.type === "user") { if (me) f[d.id] = { id: me }; else if (d.id !== "reporter") missing.push(nm); }
     else if (d.type === "array" && d.items === "user") { if (me) f[d.id] = [{ id: me }]; else missing.push(nm); }
     else if (first && d.type === "array") f[d.id] = [{ id: (pick(d.allowed, text)?.[0] || first).id }];
     else if (first) f[d.id] = { id: (pick(d.allowed, text)?.[0] || first).id };
     else if (d.type === "string" && /textarea/.test(d.custom)) f[d.id] = adf([P(text || "-")]);
     else if (d.type === "string") f[d.id] = (text || "-").slice(0, 250);
-    else if (d.type === "date") f[d.id] = kst();
+    else if (d.type === "date") f[d.id] = d.id === "duedate" ? kst(7) : kst();   // 기한이 필수인데 없으면 1주 뒤
     else if (d.type === "datetime") f[d.id] = new Date().toISOString().replace("Z", "+0000");
     else if (d.type === "number") f[d.id] = 0;
     else if (d.type === "array" && d.items === "string") f[d.id] = [String(text || "NOTE").replace(/\s+/g, "_").slice(0, 250)];
@@ -176,6 +186,8 @@ function buildFields(m, v, note, convTitle) {
   if (F[JF.requester] && v.contact) { f[F[JF.requester].id] = v.contact.slice(0, 250); used.add("contact"); }
   if (F[JF.received]) f[F[JF.received].id] = kst();
   if (F[JF.site] && v.company) { f[F[JF.site].id] = [v.company.replace(/\s+/g, "_").slice(0, 250)]; used.add("company"); }
+  const av = F["Affected Version"];
+  if (av?.type === "array" && av.items === "string" && v.affected_version) { f[av.id] = [v.affected_version.replace(/\s+/g, "_").slice(0, 250)]; used.add("affected_version"); }
 
   // 설명: 설명 본문 + 모든 맵핑 필드 표(Jira 필드에 못 넣은 값도 여기에 남는다) + 반영한 NOTE 원문
   const rows = LABELS.map(([k, label]) => [label, v[k] || ""]).filter(([, val]) => val);

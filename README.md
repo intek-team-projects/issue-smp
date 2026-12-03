@@ -11,3 +11,12 @@ SMT AOI 검사장비 SW 이슈관리대장(**합성 데이터**) 질의응답 �
 1. Vercel → Add New → Project → 이 저장소 Import
 2. Framework Preset: **Other**, Build Command: 비움, Output Directory: 비움(루트)
 3. Deploy — 환경변수는 필요 없습니다
+
+## 로컬 실행
+
+```
+npm install
+npm run dev     # http://localhost:3000 — 화면 + api/*.js 함께 실행
+```
+
+- AI 필드 확인·Jira 등록을 쓰려면 저장소 루트의 `.env`(git 제외)에 `CLAUDE_KEY`, `JIRA_DOMAIN`, `JIRA_EMAIL`, `JIRA_TOKEN`, `JIRA_PROJECT`, `JIRA_ISSUE_TYPE`을 넣습니다. 배포 환경은 Vercel 환경 변수에 같은 이름으로 넣습니다.

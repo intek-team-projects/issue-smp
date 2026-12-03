@@ -747,6 +747,9 @@ $("npScrim").onclick = () => { npOverlay = false; applyNotePanel(); };
 function loadNote(c) {
   npText.value = c?.note?.content || "";
   renderNoteState();
+  // 연결된 Jira 이슈가 있으면 조치결과를 읽어 온다(5분 안에 읽었으면 그대로 쓴다)
+  const j = c?.note?.jira, r = c?.note?.jira_result;
+  if (j?.key && !(r?.key === j.key && Date.now() - (r.at || 0) < 5 * 60e3)) loadJiraResult(c);
 }
 
 function renderNoteState() {
@@ -797,7 +800,48 @@ function renderNoteState() {
     `<li><details><summary>v${h.version} · ${fmtTime(h.committed_at)} · ${esc(h.committed_by || "")}${h.jira?.status === "done" && h.jira.url ? ` · <a href="${esc(h.jira.url)}" target="_blank" rel="noopener noreferrer">${esc(h.jira.key)}</a>` : ""}</summary><div class="np-hist-body">${esc(h.content)}</div></details></li>`).join("");
   $("npSave").disabled = !dirty;
   $("npCommit").disabled = false;   // 반영은 언제든 누를 수 있다(빈 NOTE 면 NNOTE 내용만으로 확인)
+  renderJiraResult(n);
 }
+
+// 조치결과 창 — 이 NOTE 로 만든 Jira 이슈의 조치결과(api/jira-result.js)를 읽어 보여 준다(읽기 전용)
+function renderJiraResult(n) {
+  const j = n.jira || {}, r = n.jira_result || {};
+  const metaEl = $("npResMeta"), box = $("npResult");
+  const same = r.key && r.key === j.key;
+  box.value = same ? r.result || "" : "";
+  metaEl.classList.toggle("err", !!(same && r.error));
+  metaEl.textContent = !j.key ? "연결된 Jira 이슈 없음"
+    : r.loading ? `${j.key} 읽는 중…`
+    : !same ? j.key
+    : r.error ? `${j.key} · ${r.error}`
+    : `${j.key}${r.status ? ` · ${r.status}` : ""}${r.result ? ` · ${r.field}` : r.has_field ? ` · ${r.field} 비어 있음` : " · 조치결과 필드 없음"} · ${fmtTime(r.at)}`;
+  $("npResLoad").disabled = !j.key || !!r.loading;
+}
+async function loadJiraResult(c) {
+  const n = c?.note, key = n?.jira?.key;
+  if (!key) return;
+  n.jira_result = { ...(n.jira_result?.key === key ? n.jira_result : { key }), loading: true, error: "" };
+  if (cur === c.id) renderJiraResult(n);
+  let out;
+  try {
+    const r = await fetch("/api/jira-result", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ issue_key: key, site: n.jira.site || "sciamat" }),
+    }).catch(() => { throw new Error("Jira 조회 서버에 연결하지 못했습니다"); });
+    const d = await r.json().catch(() => ({ error: `Jira 조회 서버 응답 오류(${r.status})` }));
+    if (!r.ok || d.error) throw new Error(d.error || `Jira 조회 실패(${r.status})`);
+    out = { key, result: d.result || "", field: d.field || "", has_field: !!d.has_field, status: d.status || "", at: d.at || Date.now(), error: "" };
+  } catch (err) {
+    out = { ...(n.jira_result || {}), key, loading: false, error: err.message, at: Date.now() };
+  }
+  if (c.note?.jira?.key !== key) return;   // 그 사이 다른 이슈로 바뀌었다
+  c.note.jira_result = { ...out, loading: false };
+  saveConvs();
+  if (cur === c.id) renderJiraResult(c.note);
+}
+$("npResLoad").onclick = () => loadJiraResult(cur && getConv(cur));
+// 최종 반영 — 기능은 나중에 정의한다(지금은 버튼만)
+$("npFinal").onclick = () => toast("최종 반영 기능은 준비 중입니다");
 npText.addEventListener("input", renderNoteState);
 
 function saveNoteDraft() {
@@ -998,6 +1042,7 @@ async function pushJira(c) {
     if (c.note?.version !== version) return;   // 그 사이 다시 반영됐다
     c.note.jira = { key: d.key, url: d.url, version, status: "done", error: "", at: Date.now(), skipped: d.skipped || [], site: jiraSite() };
     toast(`Jira ${d.key} ${d.updated ? "이슈를 고쳤습니다" : "이슈를 만들었습니다"}`);
+    setTimeout(() => loadJiraResult(c), 0);
   } catch (err) {
     if (c.note?.version !== version) return;
     c.note.jira = { ...(c.note.jira || {}), status: "error", error: err.message };

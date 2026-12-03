@@ -470,6 +470,16 @@ body.np-open .app { margin-right: var(--np-w); }
 .np-hist li summary { cursor: pointer; color: var(--fg-2); }
 .np-hist-body { margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .np-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 16px; }
+.np-res { flex: none; margin: 0 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.np-res-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 12.5px; }
+.np-res-title { font-size: 13px; font-weight: 700; color: var(--fg); }
+.np-res-meta { margin-right: auto; color: var(--muted); overflow-wrap: anywhere; }
+.np-res-meta.err { color: #b26a00; }
+#npResult {
+  display: block; width: 100%; box-sizing: border-box; height: 120px; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: inherit; font-size: 13.5px; line-height: 1.6; outline: 0;
+}
+.np-final { justify-content: flex-end; }
 .np-st { margin-right: auto; font-size: 12.5px; color: var(--muted); }
 .np-st.dirty { color: #b26a00; font-weight: 600; }
 .btn:disabled { opacity: .45; cursor: default; }

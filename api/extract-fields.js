@@ -16,7 +16,6 @@ export const FIELDS = [
   ["due_date", "Due Date"],
   ["comment", "Comment"],
   ["country", "Country"],
-  ["country_assets", "Country(Assets)"],
   ["model", "Model"],
   ["serial_number_assets", "Serial Number(Assets)"],
   ["branch", "Branch"],
@@ -38,7 +37,7 @@ Field guidance:
 - Priority: only if the sources state or clearly imply it (e.g. Critical/High/Medium/Low).
 - Issue Type, Request Type: only if stated (e.g. Bug, Improvement, 기술지원).
 - Due Date: YYYY-MM-DD, only if a date/deadline is stated.
-- Country, Country(Assets): country names; Model: equipment model (e.g. 3D-DL); Serial Number(Assets): equipment serial; Branch: SW branch;
+- Country: country name; Model: equipment model (e.g. 3D-DL); Serial Number(Assets): equipment serial; Branch: SW branch;
   Affected Version: SW version; 고객사(Company), 고객사 담당자(Contact): customer company and contact person.
 - Comment: anything else worth recording.
 A third source, <additional_info>, may hold "Field name: value" lines the engineer typed for specific fields. Use each value for the named field
@@ -59,14 +58,14 @@ export default async function handler(req, res) {
   const body = typeof req.body === "string" ? safeJson(req.body) : req.body;
   const note = String(body?.note || "").trim();
   const nnote = Array.isArray(body?.nnote) ? body.nnote.slice(0, 20) : [];
-  if (!note) { res.status(400).json({ error: "NOTE 내용이 비어 있습니다" }); return; }
+  if (!note && !nnote.length) { res.status(400).json({ error: "NOTE와 NNOTE 내용이 모두 비어 있습니다. NOTE를 적거나 NNOTE 수신 정보를 넣어 주세요" }); return; }
   // 빠진 필드 팝업에서 사용자가 필드별로 직접 적은 추가 정보
   const extra = (Array.isArray(body?.extra) ? body.extra : []).slice(0, 30)
     .map((x) => ({ field: String(x?.field || "").slice(0, 60), value: String(x?.value || "").trim().slice(0, 2000) }))
     .filter((x) => x.field && x.value);
   const nnText = nnote.map((n, i) => `[NNOTE ${i + 1}] ${n.title || ""}\n장비: ${n.source_device || ""} ${n.model || ""}\n수신: ${n.received_at || ""}\n${n.body || ""}`).join("\n\n");
   const extraText = extra.map((x) => `${x.field}: ${x.value}`).join("\n");
-  const input = `<nnote>\n${nnText || "(없음)"}\n</nnote>\n\n<note>\n${note}\n</note>` +
+  const input = `<nnote>\n${nnText || "(없음)"}\n</nnote>\n\n<note>\n${note || "(없음)"}\n</note>` +
     (extraText ? `\n\n<additional_info>\n${extraText}\n</additional_info>` : "");
   if (input.length > MAX_CHARS) { res.status(413).json({ error: "내용이 너무 깁니다. NOTE를 줄여 주세요" }); return; }
 

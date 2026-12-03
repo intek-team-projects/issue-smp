@@ -1,4 +1,4 @@
-// NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 16개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
+// NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 15개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
 // 이미 만든 이슈가 있으면 그 이슈를 고친다(다시 반영).
 // 누구 이름으로 만드나:
 //   1) 화면에서 「Jira 연결」을 한 사람 — 그 사람 계정으로 만든다(lib/jira-auth.js, JIRA_CLIENT_ID·JIRA_CLIENT_SECRET)
@@ -194,11 +194,11 @@ function buildFields(m, v, note, convTitle) {
     ...paragraphs(note).slice(0, 60),
   ];
   f.description = adf(blocks);
-  const skipped = LABELS.filter(([k]) => v[k] && !used.has(k) && !["issue_type", "comment", "affected_version", "serial_number_assets", "country_assets"].includes(k)).map(([, l]) => l);
+  const skipped = LABELS.filter(([k]) => v[k] && !used.has(k) && !["issue_type", "comment", "affected_version", "serial_number_assets"].includes(k)).map(([, l]) => l);
   return { fields: f, skipped };
 }
 const LABELS = [["summary", "Summary"], ["description", "Description"], ["priority", "Priority"], ["issue_type", "Issue Type"], ["due_date", "Due Date"],
-  ["comment", "Comment"], ["country", "Country"], ["country_assets", "Country(Assets)"], ["model", "Model"], ["serial_number_assets", "Serial Number(Assets)"],
+  ["comment", "Comment"], ["country", "Country"], ["model", "Model"], ["serial_number_assets", "Serial Number(Assets)"],
   ["branch", "Branch"], ["affected_version", "Affected Version"], ["request_type", "Request Type"], ["company", "고객사(Company)"],
   ["contact", "고객사 담당자(Contact)"], ["description_ko", "DESCRIPTION (설명)"]];
 

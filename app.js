@@ -795,7 +795,7 @@ function renderNoteState() {
   $("npHistList").innerHTML = hist.slice().reverse().map((h) =>
     `<li><details><summary>v${h.version} · ${fmtTime(h.committed_at)} · ${esc(h.committed_by || "")}</summary><div class="np-hist-body">${esc(h.content)}</div></details></li>`).join("");
   $("npSave").disabled = !dirty;
-  $("npCommit").disabled = !npText.value.trim() || (!dirty && n.status === "committed");
+  $("npCommit").disabled = false;   // 반영은 언제든 누를 수 있다(빈 NOTE 면 NNOTE 내용만으로 확인)
 }
 npText.addEventListener("input", renderNoteState);
 
@@ -920,7 +920,7 @@ function showMissing(result, first) {
 }
 // 입력 예시(자리표시) — 무엇을 적으면 되는지 알 수 있게
 function missHint(label) {
-  return ({ "Priority": "예: High", "Issue Type": "예: Bug", "Due Date": "예: 2026-12-10", "Country": "예: 한국", "Country(Assets)": "예: 한국",
+  return ({ "Priority": "예: High", "Issue Type": "예: Bug", "Due Date": "예: 2026-12-10", "Country": "예: 한국",
     "Model": "예: 3D-DL", "Serial Number(Assets)": "예: A3D-2211", "Branch": "예: release/4.2", "Affected Version": "예: 4.2.1",
     "Request Type": "예: 기술지원", "고객사(Company)": "예: 고객사-KR05", "고객사 담당자(Contact)": "예: 김담당" })[label] || "내용을 입력하세요";
 }

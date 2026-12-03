@@ -850,6 +850,10 @@ function renderJiraResult(n) {
     : r.error ? `${j.key} · ${r.error}`
     : `${j.key}${r.status ? ` · ${r.status}` : ""}${r.result ? ` · ${r.field}` : r.has_field ? ` · ${r.field} 비어 있음` : " · 조치결과 필드 없음"} · ${fmtTime(r.at)}`;
   $("npResLoad").disabled = !j.key || !!r.loading;
+  // 조치결과가 비어 있으면 최종 반영을 막는다
+  const hasResult = !!(same && (r.result || "").trim());
+  $("npFinal").disabled = !hasResult;
+  $("npFinal").title = hasResult ? "" : "Jira 조치결과가 있어야 최종 반영할 수 있습니다";
 }
 async function loadJiraResult(c) {
   const n = c?.note, key = n?.jira?.key;
@@ -878,6 +882,7 @@ $("npResLoad").onclick = () => loadJiraResult(cur && getConv(cur));
 $("npFinal").onclick = () => {
   const c = cur && getConv(cur), n = c?.note;
   if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
+  if (!(n.jira_result?.key === n.jira.key && (n.jira_result.result || "").trim())) { toast("조치결과가 없어 최종 반영할 수 없습니다"); return; }
   n.final_at = Date.now();
   n.final_version = n.version;
   n.final_by = n.committed_by || "";

@@ -22,7 +22,14 @@ const oauthCfgOf = (s) => ({ ...base(), mode: "oauth", api: `https://api.atlassi
 // Jira 필드(일반요청 화면) — 이름으로 찾는다(필드 ID 는 사이트마다 다르므로 실행 중에 createmeta 로 확인)
 const JF = { country: "Country", model: "Model", branch: "Branch", requester: "고객사 요청자", received: "접수날짜", supportType: "Support Type", site: "Site" };
 
-const metaCache = new Map();   // 사이트별 { at, issueTypeId, fields: {name → {id, type, items, allowed:[{id,name}]}} }
+const metaCache = new Map();   // 사이트·프로젝트별 이슈 유형 목록, 유형별 필드 정보(10분)
+const cached = async (key, load) => {
+  const hit = metaCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.v;
+  const v = await load();
+  metaCache.set(key, { at: Date.now(), v });
+  return v;
+};
 async function jira(c, path, init = {}) {
   const r = await fetch(c.api + path, {
     ...init,
@@ -34,33 +41,43 @@ async function jira(c, path, init = {}) {
   try { data = text ? JSON.parse(text) : null; } catch { /* 본문이 JSON 이 아님 */ }
   return { ok: r.ok, status: r.status, data };
 }
-// 이슈 유형 고르기 — 설정한 이름(기본 일반요청)과 같으면 그것, 띄어쓰기·대소문자·유니코드 조합만 다르면 그것,
-// 그래도 없으면 프로젝트에서 만들 수 있는 유형 중 하나(하위 작업 제외, 이름에 '요청'이 든 것 우선)를 골라 등록이 막히지 않게 한다
-const typeKey = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/s+/g, "");
-function chooseType(types, want) {
+
+// 이슈 유형 후보 — 등록이 막히지 않게 차례로 시도한다:
+//   설정한 이름(기본 일반요청) → 띄어쓰기·대소문자·유니코드 조합만 다른 이름 → 이름에 '요청' 든 것 → 나머지(하위 작업 제외, Epic 은 맨 뒤)
+const typeKey = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/\s+/g, "");
+function orderTypes(types, want) {
   const ok = types.filter((x) => !x.subtask);
-  return types.find((x) => x.name === want) || types.find((x) => typeKey(x.name) === typeKey(want))
-      || ok.find((x) => /요청|request/i.test(x.name)) || ok[0] || null;
+  const rank = (x) => x.name === want ? 0 : typeKey(x.name) === typeKey(want) ? 1 : /요청|request/i.test(x.name) ? 2
+    : /epic|에픽/i.test(x.name) ? 4 : 3;
+  return ok.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x }) => x);
 }
-async function meta(c) {
-  const key = `${c.cacheKey}|${c.project}|${c.issueType}`;
-  const hit = metaCache.get(key);
-  if (hit && Date.now() - hit.at < 10 * 60e3) return hit;
-  const t = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes`);
-  if (!t.ok) throw Object.assign(new Error(`프로젝트 ${c.project} 이슈 유형을 읽지 못했습니다`), { status: t.status });
-  const type = chooseType(t.data?.issueTypes || t.data?.values || [], c.issueType);
-  if (!type) throw Object.assign(new Error(`프로젝트 ${c.project}에 등록할 수 있는 이슈 유형이 없습니다`), { status: 400 });
-  const f = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes/${type.id}?maxResults=200`);
-  if (!f.ok) throw Object.assign(new Error("이슈 필드 정보를 읽지 못했습니다"), { status: f.status });
-  const fields = {};
-  for (const x of f.data?.fields || f.data?.values || []) {
-    fields[x.name] = { id: x.fieldId, type: x.schema?.type, items: x.schema?.items,
-                       allowed: (x.allowedValues || []).map((v) => ({ id: v.id, name: v.name || v.value || "" })) };
-    if (x.fieldId === "priority") fields.__priority = fields[x.name];
-  }
-  const m = { at: Date.now(), issueTypeId: type.id, fields };
-  metaCache.set(key, m);
-  return m;
+async function issueTypes(c) {
+  return cached(`${c.cacheKey}|${c.project}|types`, async () => {
+    const t = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes?maxResults=200`);
+    if (!t.ok) throw Object.assign(new Error(`프로젝트 ${c.project} 이슈 유형을 읽지 못했습니다`), { status: t.status });
+    return t.data?.issueTypes || t.data?.values || [];
+  });
+}
+// 유형 하나의 필드 정보 — fields: 이름 → 정의, byId: ID → 정의(required·schema·allowed)
+async function typeMeta(c, typeId) {
+  return cached(`${c.cacheKey}|${c.project}|${typeId}`, async () => {
+    const f = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(c.project)}/issuetypes/${typeId}?maxResults=200`);
+    if (!f.ok) throw Object.assign(new Error("이슈 필드 정보를 읽지 못했습니다"), { status: f.status });
+    const fields = {}, byId = {};
+    for (const x of f.data?.fields || f.data?.values || []) {
+      const d = { id: x.fieldId, name: x.name, required: !!x.required, type: x.schema?.type, items: x.schema?.items,
+                  custom: x.schema?.custom || "", hasDefault: !!x.hasDefaultValue,
+                  allowed: (x.allowedValues || []).map((v) => ({ id: v.id, name: v.name || v.value || "" })) };
+      fields[x.name] = d; byId[x.fieldId] = d;
+      if (x.fieldId === "priority") fields.__priority = d;
+    }
+    return { typeId, fields, byId };
+  });
+}
+// 연결한 사람(담당자·보고자 필수일 때 채운다)
+async function myAccountId(c, s) {
+  if (s?.aid) return s.aid;
+  return cached(`${c.cacheKey}|me`, async () => (await jira(c, "/rest/api/3/myself")).data?.accountId || "").catch(() => "");
 }
 
 // 보기 목록에서 값 고르기 — 정확히 같거나, 괄호 안 이름·포함 관계·별칭으로 맞춘다. 못 맞추면 null(설명에만 남긴다)
@@ -94,6 +111,54 @@ const H = (text) => ({ type: "heading", attrs: { level: 3 }, content: [{ type: "
 const cell = (tag, text) => ({ type: tag, content: [P(text)] });
 function adf(blocks) { return { type: "doc", version: 1, content: blocks }; }
 function paragraphs(text) { return String(text || "").split(/\n{2,}/).map((t) => P(t.replace(/\n/g, " ").trim())).filter((p) => p.content.length); }
+
+// 이 유형 화면에 없는 필드는 버린다(Jira 가 거절하므로) — 프로젝트·유형은 늘 남긴다
+function onlyKnown(m, f) {
+  const out = {};
+  for (const [k, val] of Object.entries(f)) if (m.byId[k] || k === "project" || k === "issuetype") out[k] = val;
+  return out;
+}
+// 필수인데 비어 있는 필드를 채운다 — 보기가 있으면 첫 보기, 글이면 맵핑 값이나 '-', 날짜는 오늘, 사람은 연결한 사람.
+// 채울 수 없는 필수 필드(Assets 객체 등)가 있으면 그 이름 목록을 돌려준다(이 유형은 건너뛴다)
+const SKIP_REQ = new Set(["project", "issuetype", "summary", "attachment", "parent", "issuelinks"]);
+function fillRequired(m, f, v, me) {
+  const missing = [];
+  for (const d of Object.values(m.byId)) {
+    if (!d.required || SKIP_REQ.has(d.id) || f[d.id] !== undefined) continue;
+    if (d.hasDefault && !d.allowed.length && d.type !== "user") continue;   // Jira 가 기본값을 넣는다
+    const first = d.allowed[0];
+    const nm = d.name || "";
+    const text = /요청자|requester|담당|contact/i.test(nm) ? v.contact : /고객|company|customer|site/i.test(nm) ? v.company
+      : /model|모델/i.test(nm) ? v.model : /country|국가/i.test(nm) ? v.country : "";
+    if (d.type === "user") { if (me) f[d.id] = { id: me }; else if (d.id !== "reporter") missing.push(nm); }
+    else if (d.type === "array" && d.items === "user") { if (me) f[d.id] = [{ id: me }]; else missing.push(nm); }
+    else if (first && d.type === "array") f[d.id] = [{ id: (pick(d.allowed, text)?.[0] || first).id }];
+    else if (first) f[d.id] = { id: (pick(d.allowed, text)?.[0] || first).id };
+    else if (d.type === "string" && /textarea/.test(d.custom)) f[d.id] = adf([P(text || "-")]);
+    else if (d.type === "string") f[d.id] = (text || "-").slice(0, 250);
+    else if (d.type === "date") f[d.id] = kst();
+    else if (d.type === "datetime") f[d.id] = new Date().toISOString().replace("Z", "+0000");
+    else if (d.type === "number") f[d.id] = 0;
+    else if (d.type === "array" && d.items === "string") f[d.id] = [String(text || "NOTE").replace(/\s+/g, "_").slice(0, 250)];
+    else missing.push(nm);
+  }
+  return missing;
+}
+
+// 다시 반영 — 이슈의 현재 유형 화면에 있는 필드만 고친다. 거절되면 요약·설명만, 그래도 안 되면 null(새로 만든다)
+async function updateIssue(c, key, v, note, title) {
+  const cur = await jira(c, `/rest/api/3/issue/${key}?fields=issuetype`);
+  if (!cur.ok) { if (cur.status === 404 || cur.status === 400) return null; throw jiraErr(cur); }
+  const typeId = cur.data?.fields?.issuetype?.id;
+  const m = typeId ? await typeMeta(c, typeId).catch(() => null) : null;
+  const { fields: base, skipped } = buildFields(m || { fields: {}, byId: {} }, v, note, title);
+  const put = (f) => jira(c, `/rest/api/3/issue/${key}`, { method: "PUT", body: JSON.stringify({ fields: f }) });
+  let u = await put(m ? onlyKnown(m, base) : { summary: base.summary });
+  if (!u.ok && u.status === 400) u = await put({ summary: base.summary, ...(m?.byId.description ? { description: base.description } : {}) });
+  if (u.ok) return { skipped };
+  if (u.status === 404 || u.status === 400) return null;
+  throw jiraErr(u);
+}
 
 function buildFields(m, v, note, convTitle) {
   const F = m.fields, f = {}, used = new Set(["summary", "description", "description_ko"]);
@@ -158,18 +223,35 @@ export default async function handler(req, res) {
   const key = /^[A-Z][A-Z0-9_]+-\d+$/.test(String(body?.issue_key || "")) ? body.issue_key : "";
 
   try {
-    const m = await meta(c);
-    const { fields, skipped } = buildFields(m, v, note, String(body?.title || ""));
+    const me = await myAccountId(c, s);
+    const types = orderTypes(await issueTypes(c), c.issueType);
+    if (!types.length) throw Object.assign(new Error(`프로젝트 ${c.project}에 등록할 수 있는 이슈 유형이 없습니다`), { status: 400 });
+    const title = String(body?.title || "");
     if (key && key.startsWith(`${c.project}-`)) {
-      // 다시 반영 — 같은 이슈를 고친다(없어졌으면 새로 만든다)
-      const u = await jira(c, `/rest/api/3/issue/${key}`, { method: "PUT", body: JSON.stringify({ fields }) });
-      if (u.ok) { res.status(200).json({ key, url: `${c.browse}/browse/${key}`, updated: true, skipped }); return; }
-      if (u.status !== 404) throw jiraErr(u);
+      // 다시 반영 — 같은 이슈를 고친다(없어졌거나 고칠 수 없으면 새로 만든다)
+      const done = await updateIssue(c, key, v, note, title);
+      if (done) { res.status(200).json({ key, url: `${c.browse}/browse/${key}`, updated: true, skipped: done.skipped }); return; }
     }
-    const r = await jira(c, "/rest/api/3/issue", { method: "POST",
-      body: JSON.stringify({ fields: { project: { key: c.project }, issuetype: { id: m.issueTypeId }, ...fields } }) });
-    if (!r.ok) throw jiraErr(r);
-    res.status(200).json({ key: r.data.key, url: `${c.browse}/browse/${r.data.key}`, updated: false, skipped });
+    // 유형 후보를 차례로 시도 — 화면에 없는 필드는 버리고, 필수 필드는 채우고, 그래도 막히면 다음 유형
+    let last = null;
+    for (const t of types) {
+      const m = await typeMeta(c, t.id).catch((e) => { last = e; return null; });
+      if (!m) continue;
+      const { fields: base, skipped } = buildFields(m, v, note, title);
+      const f = onlyKnown(m, { project: { key: c.project }, issuetype: { id: t.id }, ...base });
+      const missing = fillRequired(m, f, v, me);
+      if (missing.length) { last = Object.assign(new Error(`${t.name} 유형의 필수 필드(${missing.join(", ")})를 채울 수 없습니다`), { status: 400 }); continue; }
+      const post = () => jira(c, "/rest/api/3/issue", { method: "POST", body: JSON.stringify({ fields: f }) });
+      let r = await post();
+      if (!r.ok && r.status === 400) {   // Jira 가 거절한 필드 중 필수가 아닌 것은 빼고 한 번 더
+        const bad = Object.keys(r.data?.errors || {}).filter((k) => f[k] !== undefined && !m.byId[k]?.required && !SKIP_REQ.has(k));
+        if (bad.length) { for (const k of bad) delete f[k]; r = await post(); }
+      }
+      if (r.ok) { res.status(200).json({ key: r.data.key, url: `${c.browse}/browse/${r.data.key}`, updated: false, skipped, issue_type: t.name }); return; }
+      last = jiraErr(r);
+      if (r.status !== 400) throw last;
+    }
+    throw last || Object.assign(new Error("등록할 수 있는 이슈 유형을 찾지 못했습니다"), { status: 400 });
   } catch (err) {
     // 서버 로그 — 상태와 Jira 오류 메시지만(요청 본문·접속 정보는 남기지 않는다)
     console.error("create-jira failed:", err?.status ?? "", String(err?.message || "").slice(0, 500));

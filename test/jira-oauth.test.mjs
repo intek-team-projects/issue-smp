@@ -227,6 +227,51 @@ test("등록: 이슈 유형 이름이 띄어쓰기만 달라도(일반 요청) �
   assert.equal(JSON.parse(calls.find((c) => c.init.method === "POST").init.body).fields.issuetype.id, "31");
 });
 
+test("등록: 채울 수 없는 필수 필드(Assets)가 있는 유형은 건너뛰고, 다음 유형의 필수 필드는 채우고 없는 필드는 버린다", async () => {
+  const calls = fakeFetch([
+    ["/createmeta/TCW/issuetypes/40", () => json({ fields: [
+      { fieldId: "summary", name: "Summary", required: true, schema: { type: "string" } },
+      { fieldId: "customfield_1", name: "Country(Assets)", required: true, schema: { type: "array", items: "any", custom: "com.atlassian.jira.plugins.cmdb:cmdb-object-cftype" } }] })],
+    ["/createmeta/TCW/issuetypes/41", () => json({ fields: [
+      { fieldId: "summary", name: "Summary", required: true, schema: { type: "string" } },
+      { fieldId: "assignee", name: "Assignee", required: true, schema: { type: "user" } },
+      { fieldId: "customfield_2", name: "Customer Requester", required: true, schema: { type: "string" } },
+      { fieldId: "customfield_3", name: "Date Received", required: true, schema: { type: "date" } },
+      { fieldId: "customfield_4", name: "A/S Type", required: true, schema: { type: "option" }, allowedValues: [{ id: "900", value: "무상" }, { id: "901", value: "유상" }] }] })],
+    ["/createmeta/TCW/issuetypes", () => json({ issueTypes: [{ id: "40", name: "Epic" }, { id: "41", name: "Task" }, { id: "42", name: "Sub-task", subtask: true }] })],
+    ["/rest/api/3/issue", () => json({ key: "TCW-10" }, 201)]]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", cookie: session({ cloud: "cloud-assets" }), origin: `https://${HOST}`,
+    body: { fields: [{ key: "summary", value: "시험" }, { key: "contact", value: "김담당" }, { key: "priority", value: "High" }], note: "n", title: "t" } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.issue_type, "Task");
+  const f = JSON.parse(calls.find((c) => c.init.method === "POST").init.body).fields;
+  assert.equal(f.issuetype.id, "41");
+  assert.deepEqual(f.assignee, { id: "acc-1" });
+  assert.equal(f.customfield_2, "김담당");
+  assert.match(f.customfield_3, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(f.customfield_4, { id: "900" });
+  assert.equal(f.description, undefined, "화면에 없는 설명은 버린다");
+  assert.equal(f.priority, undefined, "화면에 없는 우선순위는 버린다");
+});
+
+test("등록: Jira 가 거절한 선택 필드는 빼고 다시 보낸다", async () => {
+  let n = 0;
+  const calls = fakeFetch([
+    ["/createmeta/TCW/issuetypes/50", () => json({ fields: [
+      { fieldId: "summary", name: "Summary", required: true, schema: { type: "string" } },
+      { fieldId: "description", name: "Description", schema: { type: "string" } }] })],
+    ["/createmeta/TCW/issuetypes", () => json({ issueTypes: [{ id: "50", name: "Task" }] })],
+    ["/rest/api/3/issue", () => (++n === 1 ? json({ errors: { description: "bad" } }, 400) : json({ key: "TCW-11" }, 201))]]);
+  const res = mkRes();
+  await createJira(mkReq({ method: "POST", cookie: session({ cloud: "cloud-retry" }), origin: `https://${HOST}`,
+    body: { fields: [{ key: "summary", value: "시험" }], note: "n", title: "t" } }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const posts = calls.filter((c) => c.init.method === "POST");
+  assert.equal(posts.length, 2);
+  assert.equal(JSON.parse(posts[1].init.body).fields.description, undefined);
+});
+
 test("등록: 권한이 없으면 프로젝트 권한 안내", async () => {
   fakeFetch([["/createmeta/", () => json({}, 403)]]);
   const res = mkRes();

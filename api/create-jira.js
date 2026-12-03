@@ -1,4 +1,4 @@
-// NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 15개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
+// NOTE 반영 후 Jira 이슈 등록 — AI 가 맵핑한 14개 필드를 Jira(TCW · 일반요청) 필드에 넣어 이슈를 만들거나(첫 반영),
 // 이미 만든 이슈가 있으면 그 이슈를 고친다(다시 반영).
 // 누구 이름으로 만드나:
 //   1) 화면에서 「Jira 연결」을 한 사람 — 그 사람 계정으로 만든다(lib/jira-auth.js, JIRA_CLIENT_ID·JIRA_CLIENT_SECRET)
@@ -20,7 +20,7 @@ const oauthCfgOf = (s) => ({ ...base(), mode: "oauth", api: `https://api.atlassi
                               cacheKey: s.cloud, auth: `Bearer ${s.at}` });
 
 // Jira 필드(일반요청 화면) — 이름으로 찾는다(필드 ID 는 사이트마다 다르므로 실행 중에 createmeta 로 확인)
-const JF = { country: "Country", model: "Model", branch: "Branch", requester: "고객사 요청자", received: "접수날짜", supportType: "Support Type", site: "Site" };
+const JF = { country: "Country", model: "Model", requester: "고객사 요청자", received: "접수날짜", supportType: "Support Type", site: "Site" };
 
 const metaCache = new Map();   // 사이트·프로젝트별 이슈 유형 목록, 유형별 필드 정보(10분)
 const cached = async (key, load) => {
@@ -173,7 +173,6 @@ function buildFields(m, v, note, convTitle) {
   };
   setOpt(JF.country, "country");
   setOpt(JF.model, "model", true);
-  setOpt(JF.branch, "branch", true);
   setOpt(JF.supportType, "request_type");
   if (F.__priority) { const p = priorityOf(F.__priority.allowed, v.priority); if (p) { f.priority = { id: p.id }; used.add("priority"); } }
   if (isDate(v.due_date)) { f.duedate = v.due_date.trim(); used.add("due_date"); }
@@ -199,7 +198,7 @@ function buildFields(m, v, note, convTitle) {
 }
 const LABELS = [["summary", "Summary"], ["description", "Description"], ["priority", "Priority"], ["issue_type", "Issue Type"], ["due_date", "Due Date"],
   ["comment", "Comment"], ["country", "Country"], ["model", "Model"], ["serial_number_assets", "Serial Number(Assets)"],
-  ["branch", "Branch"], ["affected_version", "Affected Version"], ["request_type", "Request Type"], ["company", "고객사(Company)"],
+  ["affected_version", "Affected Version"], ["request_type", "Request Type"], ["company", "고객사(Company)"],
   ["contact", "고객사 담당자(Contact)"], ["description_ko", "DESCRIPTION (설명)"]];
 
 export default async function handler(req, res) {

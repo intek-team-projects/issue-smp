@@ -18,7 +18,6 @@ export const FIELDS = [
   ["country", "Country"],
   ["model", "Model"],
   ["serial_number_assets", "Serial Number(Assets)"],
-  ["branch", "Branch"],
   ["affected_version", "Affected Version"],
   ["request_type", "Request Type"],
   ["company", "고객사(Company)"],
@@ -37,7 +36,7 @@ Field guidance:
 - Priority: only if the sources state or clearly imply it (e.g. Critical/High/Medium/Low).
 - Issue Type, Request Type: only if stated (e.g. Bug, Improvement, 기술지원).
 - Due Date: YYYY-MM-DD, only if a date/deadline is stated.
-- Country: country name; Model: equipment model (e.g. 3D-DL); Serial Number(Assets): equipment serial; Branch: SW branch;
+- Country: country name; Model: equipment model (e.g. 3D-DL); Serial Number(Assets): equipment serial;
   Affected Version: SW version; 고객사(Company), 고객사 담당자(Contact): customer company and contact person.
 - Comment: anything else worth recording.
 A third source, <additional_info>, may hold "Field name: value" lines the engineer typed for specific fields. Use each value for the named field

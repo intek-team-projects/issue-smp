@@ -921,7 +921,7 @@ function showMissing(result, first) {
 // 입력 예시(자리표시) — 무엇을 적으면 되는지 알 수 있게
 function missHint(label) {
   return ({ "Priority": "예: High", "Issue Type": "예: Bug", "Due Date": "예: 2026-12-10", "Country": "예: 한국",
-    "Model": "예: 3D-DL", "Serial Number(Assets)": "예: A3D-2211", "Branch": "예: release/4.2", "Affected Version": "예: 4.2.1",
+    "Model": "예: 3D-DL", "Serial Number(Assets)": "예: A3D-2211", "Affected Version": "예: 4.2.1",
     "Request Type": "예: 기술지원", "고객사(Company)": "예: 고객사-KR05", "고객사 담당자(Contact)": "예: 김담당" })[label] || "내용을 입력하세요";
 }
 

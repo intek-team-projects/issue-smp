@@ -429,6 +429,39 @@ function setUrl(id, m = null, replace = false) {
   window.history[replace ? "replaceState" : "pushState"]({ c: id || null, v: m || null }, "", u);
 }
 
+// 이슈 단계 스테퍼(PRD 4장) — NNOTE 수신 항목을 열었거나, 그 항목에서 만든 이슈진행·물어보기 화면 맨 위에 둔다
+//   지난 단계: 초록(올리면 진입 시각·변경자) · 현재 단계: 진청 채움 + 경과 시간 · 다음 단계: 빈 원
+function stepperItem() {
+  if (nnOpenId) return isTr(nnOpenId) ? null : nnGet(nnOpenId);
+  const c = cur && getConv(cur);
+  return c?.nn_origin && !isTr(c.nn_origin) ? nnGet(c.nn_origin) : null;
+}
+function elapsed(t) {
+  const ms = Date.now() - t;
+  if (ms < 3600e3) return "방금";
+  if (ms < 86400e3) return `${Math.floor(ms / 3600e3)}시간째`;
+  return `${Math.floor(ms / 86400e3) + 1}일째`;
+}
+function renderStepper() {
+  const it = stepperItem(), el = $("stepper");
+  el.hidden = !it;
+  if (!it) return;
+  const { stage, at } = nnStageInfo(it);
+  const ci = NN_STAGES.indexOf(stage);
+  $("stepperList").innerHTML = NN_STAGES.map((k, i) => {
+    const S = NN_STAGE[k], a = at[k];
+    const state = i < ci ? "past" : i === ci ? "current" : "next";
+    const when = a?.at ? `${fmtFull(a.at)}${a.by ? ` · ${a.by}` : ""}${a.key ? ` · ${a.key}` : ""}` : "";
+    const tip = state === "next" ? `${S.label} — 아직` : `${S.label} 진입 ${when}`;
+    return `<li class="st-step ${state}"${state === "current" ? ' aria-current="step"' : ""} title="${esc(tip)}">
+      <span class="st-circle" aria-hidden="true">${state === "past" ? "✓" : S.icon}</span>
+      <span class="st-label">${S.label}</span>
+      <span class="st-sub">${state === "current" && a?.at ? elapsed(a.at) : state === "past" && a?.at ? fmtTime(a.at) : ""}</span>
+      <span class="sr-only">${state === "past" ? "지난 단계" : state === "current" ? "현재 단계" : "다음 단계"}${when ? `, ${esc(when)}` : ""}</span>
+    </li>`;
+  }).join("");
+}
+
 function renderMain() {
   const c = cur && getConv(cur);
   const view = nnOpenId ? "nnote" : !c ? "home" : (mode || "chooser");
@@ -438,6 +471,7 @@ function renderMain() {
   $("resultView").hidden = view !== "result";
   thread.hidden = view !== "ask";
   $("nnView").hidden = view !== "nnote";
+  renderStepper();
   thread.innerHTML = "";
   $("convTitle").textContent = c ? c.title : "";
   $("convTitle").title = c ? c.title : "";
@@ -846,6 +880,7 @@ $("npFinal").onclick = () => {
   if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
   n.final_at = Date.now();
   n.final_version = n.version;
+  n.final_by = n.committed_by || "";
   saveConvs();
   renderNnote();
   toast("최종 반영했습니다 · NNOTE 단계: 완료");
@@ -930,17 +965,28 @@ const NN_STAGE = {
   recv: { label: "수신", icon: "📥" }, wait: { label: "대기", icon: "⏸️" }, prog: { label: "진행", icon: "🔧" },
   reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" },
 };
-function nnStage(it) {
-  let reg = false;
-  for (const c of convs) {
-    if (!(c.nn_origin === it.id || (c.note?.nnote_ids || convNnoteIds(c)).includes(it.id))) continue;
-    if (c.note?.final_at) return "done";
-    if (c.note?.jira?.status === "done" && c.note.jira.key) reg = true;
+const NN_STAGES = ["recv", "wait", "prog", "reg", "done"];
+// 단계와 단계마다 들어간 시각·바꾼 사람 — 스테퍼 표시용
+function nnStageInfo(it) {
+  const m = metaOf(it.id)[it.id] || {};
+  const linked = convs.filter((c) => c.nn_origin === it.id || (c.note?.nnote_ids || convNnoteIds(c)).includes(it.id));
+  const origin = convs.find((c) => c.nn_origin === it.id);
+  const at = {
+    recv: { at: it.received_at, by: nnWho(it) },
+    wait: m.read_at || it.read_at ? { at: m.read_at || it.read_at } : null,
+    prog: m.started_at || origin ? { at: m.started_at || origin.created_at } : null,
+    reg: null, done: null,
+  };
+  for (const c of linked) {
+    const n = c.note;
+    if (n?.jira?.status === "done" && n.jira.key && (!at.reg || (n.jira.at || 0) > at.reg.at))
+      at.reg = { at: n.jira.at || n.committed_at, by: n.committed_by || "", key: n.jira.key };
+    if (n?.final_at && (!at.done || n.final_at > at.done.at)) at.done = { at: n.final_at, by: n.final_by || n.committed_by || "" };
   }
-  if (reg) return "reg";
-  if (metaOf(it.id)[it.id]?.started_at || convs.some((c) => c.nn_origin === it.id)) return "prog";
-  return nnRead(it) ? "wait" : "recv";
+  const stage = at.done ? "done" : at.reg ? "reg" : at.prog ? "prog" : at.wait ? "wait" : "recv";
+  return { stage, at };
 }
+const nnStage = (it) => nnStageInfo(it).stage;
 
 async function checkFields(p) {
   const c = getConv(p.convId);
@@ -1525,6 +1571,7 @@ async function loadTrip() {
 
 const SKEL = '<li class="sb-skel" aria-hidden="true"><i></i><i></i><i></i></li>';
 function renderNnote() {
+  renderStepper();   // 단계가 바뀌면(열람·진행·등록·완료) 스테퍼도 따라 바꾼다
   $("nnDemo").hidden = !nnSource.demo;
   const unreadNn = nn.items.filter((it) => !nnRead(it)).length, unreadTr = tr.items.filter((it) => !nnRead(it)).length;
   $("nnBadge").textContent = unreadNn ? String(unreadNn) : "";

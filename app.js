@@ -861,10 +861,9 @@ function renderJiraResult(n) {
   const hasResult = !!(same && (r.result || "").trim());
   $("npFinal").disabled = !hasResult;
   $("npFinal").title = hasResult ? "" : "Jira 조치결과가 있어야 RAG반영을 할 수 있습니다";
-  // 거절은 지라등록만 돼 있으면 할 수 있다(조치결과가 없어도 된다)
-  const registered = !!(j.key && j.status === "done");
-  $("npReject").disabled = !registered || !!n.rejected_at;
-  $("npReject").title = !registered ? "지라등록을 한 뒤 거절할 수 있습니다" : n.rejected_at ? "이미 거절된 이슈입니다" : "RAG에 넣지 않고 서버에만 저장합니다";
+  // 거절은 언제나 누를 수 있다(지라등록·조치결과가 없어도 된다)
+  $("npReject").disabled = false;
+  $("npReject").title = n.rejected_at ? "이미 거절된 이슈입니다 — 누르면 서버에 다시 보냅니다" : "RAG에 넣지 않고 서버에만 저장합니다";
   renderFinalState(n);
 }
 // RAG반영·거절 결과 한 줄 — 거절은 서버 저장 상태와 다시 보내기를 함께 보여 준다
@@ -925,9 +924,14 @@ $("npFinal").onclick = () => {
 // 거절 — RAG(검색 DB)에는 넣지 않고 서버에 기록만 남긴다. 거절된 이슈는 사이드바 '거절된 이슈'에 모인다
 const REJECT_API = `${BASE}/rejections`;
 $("npReject").onclick = () => {
-  const c = cur && getConv(cur), n = c?.note;
-  if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
-  if (n.rejected_at) return;
+  const c = cur && getConv(cur);
+  if (!c) { toast("먼저 이슈를 열어 주세요"); return; }
+  const n = c.note || (c.note = { version: 0, history: [] });
+  if (n.rejected_at) {   // 이미 거절됨 — 서버 저장이 안 됐으면 다시 보낸다
+    if (n.reject_sync?.ok) toast("이미 거절된 이슈입니다");
+    else { toast("거절 기록을 서버에 다시 보냅니다"); sendRejection(c); }
+    return;
+  }
   if (!confirm(`'${c.title}' 이슈를 거절할까요?\nRAG에는 넣지 않고 서버에만 저장합니다.${n.final_at ? "\n이미 한 RAG반영 표시는 지워집니다." : ""}`)) return;
   n.rejected_at = Date.now();
   n.rejected_version = n.version;

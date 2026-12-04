@@ -35,3 +35,40 @@
 2. **임베딩 문서** — `questions` + `content`를 한 문서로 임베딩하고, `evidence_issue_ids`·`version`·`committed_at`을 메타데이터로 둔다. 새 버전이 오면 같은 대화의 이전 버전 문서는 검색에서 내린다.
 3. **출처 구분** — 현장 NOTE는 이슈관리대장 원본과 구분되는 출처(예: `source=field_note`)로 저장해, 답변에서 "현장 조치 NOTE"로 따로 인용되게 한다.
 4. **남용 방지** — 공개 데모 경로이므로 요청 크기 제한과 IP별 빈도 제한을 둔다. 반영자 이름은 지금은 사용자가 입력한 값이라 인증된 신원이 아니다(로그인 도입 시 서버가 채운다).
+
+---
+
+# 거절 저장 API (서버 구현 요청)
+
+NOTE 패널 맨 아래 `RAG반영` 옆 `거절`을 누르면(지라등록된 이슈만), 그 이슈는 **RAG(벡터 DB)에 넣지 않고** 서버에 기록만 남긴다.
+화면은 거절된 이슈를 사이드바 `거절된 이슈` 목록(질문 히스토리 아래)에 모아 보여 준다.
+
+- 서버가 이 경로를 아직 제공하지 않으면(404/405) NOTE 패널에 "서버 저장 대기 — 거절 저장 서버 준비 전 · 다시 보내기"가 표시된다. 거절 표시 자체는 브라우저에 남는다.
+- 거절된 이슈를 나중에 `RAG반영` 하면 화면에서 거절 표시는 지워지고 위 `/notes` 흐름을 따른다(거절 취소 요청은 아직 보내지 않는다).
+
+## 요청
+
+`POST https://issue.intekplus.dev/demo/api/rejections` · `Content-Type: application/json`
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `conversation_id` | string | 대화(이슈진행) ID. **`conversation_id` + `version`** 으로 멱등 처리 |
+| `title` | string | 대화 제목 |
+| `version` | int | 거절할 때의 NOTE 반영 버전 |
+| `rejected_by` | string | 거절한 사람(사용자 설정 이름 — 인증된 신원 아님) |
+| `rejected_at` | string (ISO 8601) | 거절 시각 |
+| `content` | string (≤10000) | 반영된 NOTE 본문 |
+| `jira_key` | string | 지라등록으로 만든 Jira 이슈 키 |
+| `jira_result` | string | 불러온 Jira 조치결과(없으면 빈 문자열) |
+| `questions` | string[] | 대화의 질문들 |
+| `nnote_refs` | string[] | 이 대화에 쓰인 NNOTE 수신 항목 ID |
+
+## 응답
+
+- 성공: `200` `{"ok": true, "id": "<저장된 기록 ID>"}`
+- 실패: `4xx/5xx` `{"error": "<사용자에게 보여 줄 짧은 문장>"}`
+
+## 서버 쪽 처리
+
+- 임베딩·벡터 DB 쓰기를 **하지 않는다**. 단순 저장(파일·DB 테이블)만 한다.
+- `/notes` 와 같이 마스킹·요청 크기 제한·IP별 빈도 제한을 둔다.

@@ -75,10 +75,11 @@ const JIRA_BACK = (() => {
 })();
 
 const thread = $("thread"), q = $("q"), send = $("send"), welcome = $("welcome"), composer = $("f");
-const nnList = $("nnList"), trList = $("trList"), qhList = $("qhList"), search = $("sbSearch");
+const nnList = $("nnList"), trList = $("trList"), qhList = $("qhList"), rjList = $("rjList"), search = $("sbSearch");
 
 const ICON = {
   nnItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
+  rjItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6.5 17.5l11-11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   qhItem: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
   copy: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 15V5a2 2 0 0 1 2-2h8" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
@@ -447,9 +448,9 @@ function renderStepper() {
   el.hidden = !it;
   if (!it) return;
   const { stage, at } = nnStageInfo(it);
-  const ci = NN_STAGES.indexOf(stage);
+  const ci = NN_STAGES.indexOf(stage === "rej" ? "done" : stage);
   $("stepperList").innerHTML = NN_STAGES.map((k, i) => {
-    const S = NN_STAGE[k], a = at[k];
+    const S = NN_STAGE[k === "done" && stage === "rej" ? "rej" : k], a = at[k];
     const state = i < ci ? "past" : i === ci ? "current" : "next";
     const when = a?.at ? `${fmtFull(a.at)}${a.by ? ` · ${a.by}` : ""}${a.key ? ` · ${a.key}` : ""}` : "";
     const tip = state === "next" ? `${S.label} — 아직` : `${S.label} 진입 ${when}`;
@@ -860,6 +861,27 @@ function renderJiraResult(n) {
   const hasResult = !!(same && (r.result || "").trim());
   $("npFinal").disabled = !hasResult;
   $("npFinal").title = hasResult ? "" : "Jira 조치결과가 있어야 RAG반영을 할 수 있습니다";
+  // 거절은 지라등록만 돼 있으면 할 수 있다(조치결과가 없어도 된다)
+  const registered = !!(j.key && j.status === "done");
+  $("npReject").disabled = !registered || !!n.rejected_at;
+  $("npReject").title = !registered ? "지라등록을 한 뒤 거절할 수 있습니다" : n.rejected_at ? "이미 거절된 이슈입니다" : "RAG에 넣지 않고 서버에만 저장합니다";
+  renderFinalState(n);
+}
+// RAG반영·거절 결과 한 줄 — 거절은 서버 저장 상태와 다시 보내기를 함께 보여 준다
+function renderFinalState(n) {
+  const st = $("npFinalSt");
+  st.className = "np-st";
+  if (n.rejected_at) {
+    const rs = n.reject_sync || {};
+    st.classList.add("rej");
+    st.innerHTML = `거절됨 · ${fmtTime(n.rejected_at)} · ${rs.ok ? "서버 저장됨"
+      : rs.sending ? "서버 저장 중…"
+      : `서버 저장 대기${rs.error ? ` — ${esc(rs.error)}` : ""} · <button type="button" class="link-btn" id="npRejResend">다시 보내기</button>`}`;
+    $("npRejResend")?.addEventListener("click", () => sendRejection(getConv(cur)));
+  } else if (n.final_at) {
+    st.classList.add("ok");
+    st.textContent = `RAG반영됨 · ${fmtTime(n.final_at)}`;
+  } else st.textContent = "";
 }
 async function loadJiraResult(c) {
   const n = c?.note, key = n?.jira?.key;
@@ -889,13 +911,68 @@ $("npFinal").onclick = () => {
   const c = cur && getConv(cur), n = c?.note;
   if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
   if (!(n.jira_result?.key === n.jira.key && (n.jira_result.result || "").trim())) { toast("조치결과가 없어 RAG반영을 할 수 없습니다"); return; }
+  if (n.rejected_at && !confirm("거절된 이슈입니다. 거절을 취소하고 RAG반영을 할까요?")) return;
   n.final_at = Date.now();
   n.final_version = n.version;
   n.final_by = n.committed_by || "";
+  delete n.rejected_at; delete n.rejected_by; delete n.rejected_version; delete n.reject_sync;
   saveConvs();
   renderNnote();
+  renderHistory();
+  renderJiraResult(n);
   toast("RAG반영을 했습니다 · NNOTE 단계: 완료");
 };
+// 거절 — RAG(검색 DB)에는 넣지 않고 서버에 기록만 남긴다. 거절된 이슈는 사이드바 '거절된 이슈'에 모인다
+const REJECT_API = `${BASE}/rejections`;
+$("npReject").onclick = () => {
+  const c = cur && getConv(cur), n = c?.note;
+  if (!n?.jira?.key || n.jira.status !== "done") { toast("먼저 지라등록을 해 주세요"); return; }
+  if (n.rejected_at) return;
+  if (!confirm(`'${c.title}' 이슈를 거절할까요?\nRAG에는 넣지 않고 서버에만 저장합니다.${n.final_at ? "\n이미 한 RAG반영 표시는 지워집니다." : ""}`)) return;
+  n.rejected_at = Date.now();
+  n.rejected_version = n.version;
+  n.rejected_by = ui.profileName || n.committed_by || "";
+  n.reject_sync = {};
+  delete n.final_at; delete n.final_version; delete n.final_by;
+  saveConvs();
+  renderNnote();
+  renderHistory();
+  renderJiraResult(n);
+  toast("거절했습니다 · '거절된 이슈'에서 볼 수 있습니다");
+  sendRejection(c);
+};
+async function sendRejection(c) {
+  const n = c?.note;
+  if (!n?.rejected_at) return;
+  const at = n.rejected_at;
+  n.reject_sync = { sending: true };
+  if (cur === c.id) renderFinalState(n);
+  let out;
+  try {
+    const r = await fetch(REJECT_API, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversation_id: c.id, title: c.title, version: n.rejected_version ?? n.version,
+        rejected_by: n.rejected_by || "", rejected_at: new Date(at).toISOString(),
+        content: n.committed_content || n.content || "",
+        jira_key: n.jira?.key || "", jira_result: n.jira_result?.key === n.jira?.key ? n.jira_result.result || "" : "",
+        questions: c.turns.map((t) => t.q),
+        nnote_refs: convNnoteIds(c),
+      }),
+    });
+    if (r.status === 404 || r.status === 405) throw new Error("거절 저장 서버 준비 전");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || `서버 오류(${r.status})`);
+    out = { ok: true, id: j.id || "", at: Date.now() };
+  } catch (err) {
+    out = { error: err instanceof TypeError ? "서버에 연결하지 못함" : err.message };
+  }
+  if (c.note?.rejected_at !== at) return;   // 그 사이 거절을 취소했다
+  c.note.reject_sync = out;
+  saveConvs();
+  if (cur === c.id) renderFinalState(c.note);
+  renderHistory();
+}
 npText.addEventListener("input", renderNoteState);
 
 function saveNoteDraft() {
@@ -974,7 +1051,7 @@ const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv
 //   그 항목에서 만든 이슈진행 또는 그 항목이 들어간 대화 중 가장 앞선 단계로 본다
 const NN_STAGE = {
   recv: { label: "수신", icon: "📥" }, wait: { label: "대기", icon: "⏸️" }, prog: { label: "진행", icon: "🔧" },
-  reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" },
+  reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" }, rej: { label: "거절", icon: "🚫" },
 };
 const NN_STAGES = ["recv", "wait", "prog", "reg", "done"];
 // 단계와 단계마다 들어간 시각·바꾼 사람 — 스테퍼 표시용
@@ -993,8 +1070,10 @@ function nnStageInfo(it) {
     if (n?.jira?.status === "done" && n.jira.key && (!at.reg || (n.jira.at || 0) > at.reg.at))
       at.reg = { at: n.jira.at || n.committed_at, by: n.committed_by || "", key: n.jira.key };
     if (n?.final_at && (!at.done || n.final_at > at.done.at)) at.done = { at: n.final_at, by: n.final_by || n.committed_by || "" };
+    if (n?.rejected_at && (!at.done || n.rejected_at > at.done.at)) at.done = { at: n.rejected_at, by: n.rejected_by || "", rejected: true };
   }
-  const stage = at.done ? "done" : at.reg ? "reg" : at.prog ? "prog" : at.wait ? "wait" : "recv";
+  // 마지막 단계는 RAG반영(완료) 또는 거절 중 더 나중 것
+  const stage = at.done ? (at.done.rejected ? "rej" : "done") : at.reg ? "reg" : at.prog ? "prog" : at.wait ? "wait" : "recv";
   return { stage, at };
 }
 const nnStage = (it) => nnStageInfo(it).stage;
@@ -1358,6 +1437,7 @@ function convText(c) { return `${c.title}\n${c.turns.map((t) => `${t.q}\n${t.a}`
 // 질문 히스토리에는 질문해서 답변을 받은 대화만 올린다(NNOTE 이슈진행만 만든 기록·답변 전 질문은 제외)
 const asked = (c) => c.turns.length > 0;
 function renderHistory() {
+  renderRejected();
   const all = convs.filter(asked);
   $("qhCount").textContent = all.length ? String(all.length) : "";
   if (!all.length) { qhList.innerHTML = '<li class="sb-state">첫 질문을 시작해 보세요</li>'; return; }
@@ -1373,6 +1453,29 @@ function renderHistory() {
         <button type="button" class="sb-more" data-id="${esc(c.id)}" aria-label="${esc(c.title)} 메뉴" aria-haspopup="menu" aria-expanded="false">${ICON.dots}</button></li>`;
     }).join("")).join("");
 }
+
+// 거절된 이슈 — 거절(RAG 미반영, 서버에만 저장)한 이슈진행만 모은다
+function renderRejected() {
+  const all = convs.filter((c) => c.note?.rejected_at);
+  $("rjCount").textContent = all.length ? String(all.length) : "";
+  if (!all.length) { rjList.innerHTML = '<li class="sb-state">거절된 이슈가 없습니다</li>'; return; }
+  const list = all.map((c) => ({ c, at: c.note.rejected_at })).sort((a, b) => b.at - a.at).filter(({ c }) => !term() || hit(convText(c)));
+  if (!list.length) { rjList.innerHTML = '<li class="sb-state">검색 결과가 없습니다</li>'; return; }
+  rjList.innerHTML = grouped(list, "at").map((g) => `<li class="sb-group" role="presentation">${g.label}</li>` +
+    g.list.map(({ c }) => {
+      const on = c.id === cur, n = c.note, rs = n.reject_sync || {};
+      const sync = rs.ok ? "서버 저장됨" : rs.sending ? "서버 저장 중" : "서버 저장 대기";
+      return `<li class="sb-li"><a class="sb-item rj${on ? " active" : ""}" draggable="false" href="?c=${encodeURIComponent(c.id)}&v=result" data-id="${esc(c.id)}"${on ? ' aria-current="page"' : ""} title="${esc(c.title)} — 거절 · ${sync}">
+        <span class="sb-kind rj" aria-hidden="true">${ICON.rjItem}</span><span class="sb-main"><span class="sb-title">${esc(c.title)}</span>
+        <span class="sb-sub">${fmtTime(n.rejected_at)}${n.jira?.key ? ` · ${esc(n.jira.key)}` : ""} · ${sync}</span></span></a></li>`;
+    }).join("")).join("");
+}
+rjList.addEventListener("click", (e) => {
+  const a = e.target.closest("a.sb-item");
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+  e.preventDefault();
+  openConv(a.dataset.id, { m: "result" });
+});
 
 qhList.addEventListener("click", (e) => {
   const more = e.target.closest(".sb-more");
@@ -1906,7 +2009,7 @@ $("sbScrim").onclick = collapseSb;
 mqNarrow.addEventListener("change", applySb);
 
 function applySections() {
-  [["secNn", "nnClosed"], ["secTr", "trClosed"], ["secQh", "qhClosed"]].forEach(([id, k]) => {
+  [["secNn", "nnClosed"], ["secTr", "trClosed"], ["secQh", "qhClosed"], ["secRj", "rjClosed"]].forEach(([id, k]) => {
     const s = $(id);
     s.classList.toggle("closed", !!ui[k]);
     s.querySelector(".sb-sec-head").setAttribute("aria-expanded", String(!ui[k]));
@@ -1915,6 +2018,7 @@ function applySections() {
 $("secNn").querySelector(".sb-sec-head").onclick = () => { ui.nnClosed = !ui.nnClosed; saveUi(); applySections(); };
 $("secTr").querySelector(".sb-sec-head").onclick = () => { ui.trClosed = !ui.trClosed; saveUi(); applySections(); };
 $("secQh").querySelector(".sb-sec-head").onclick = () => { ui.qhClosed = !ui.qhClosed; saveUi(); applySections(); };
+$("secRj").querySelector(".sb-sec-head").onclick = () => { ui.rjClosed = !ui.rjClosed; saveUi(); applySections(); };
 
 document.querySelector(".sb-rail").addEventListener("click", (e) => {
   const b = e.target.closest("[data-rail]");
@@ -1924,9 +2028,9 @@ document.querySelector(".sb-rail").addEventListener("click", (e) => {
   if (a === "settings") { openSettings(); return; }
   expandSb();
   if (a === "search") search.focus();
-  if (a === "nn" || a === "tr" || a === "qh") {
+  if (a === "nn" || a === "tr" || a === "qh" || a === "rj") {
     ui[`${a}Closed`] = false; saveUi(); applySections();
-    ({ nn: nnList, tr: trList, qh: qhList })[a].querySelector(".sb-item")?.focus();
+    ({ nn: nnList, tr: trList, qh: qhList, rj: rjList })[a].querySelector(".sb-item")?.focus();
   }
 });
 $("newChat").onclick = () => goHome();
@@ -1934,7 +2038,7 @@ $("brandLink").onclick = (e) => { e.preventDefault(); goHome(); };
 search.addEventListener("input", () => { renderNnote(); renderHistory(); });
 
 // 리스트: 위/아래 방향키로 이동, Enter = 클릭
-[nnList, trList, qhList].forEach((list) => list.addEventListener("keydown", (e) => {
+[nnList, trList, qhList, rjList].forEach((list) => list.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const items = [...list.querySelectorAll(".sb-item")];
   const i = items.indexOf(document.activeElement);

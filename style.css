@@ -803,3 +803,22 @@ body.np-open .app { margin-right: var(--np-w); }
   .st-step + .st-step::before { top: auto; bottom: calc(100% - 2px); left: 19px; right: auto; width: 2px; height: 16px; }
   .st-circle { width: 34px; height: 34px; font-size: 15px; }
 }
+
+/* 거절된 이슈(회색 빨강) — RAG에 넣지 않고 서버에만 저장한 이슈 */
+:root { --rj: #b4343a; --rj-soft: #fbeced; }
+@media (prefers-color-scheme: dark) { :root { --rj: #f07a80; --rj-soft: #351a1c; } }
+#secRj { border-top-color: var(--rj); }
+#secRj .sb-sec-head { background: var(--rj-soft); }
+#secRj .sec-ico { background: var(--rj); }
+#secRj .sec-name, #secRj .sec-count { color: var(--rj); }
+.sb-kind.rj { background: var(--rj-soft); color: var(--rj); }
+.sb-item.rj.active { background: var(--rj-soft); box-shadow: inset 3px 0 0 var(--rj); }
+.sb-item.rj.active .sb-kind.rj { background: var(--bg); }
+.sb-icon.rail-rj { color: var(--rj); }
+.sb-stage.st-rej { background: var(--rj); color: #fff; }
+@media (prefers-color-scheme: dark) { .sb-stage.st-rej { color: #1a0a0b; } }
+.btn.danger { border-color: var(--rj); color: var(--rj); }
+.btn.danger:hover { background: var(--rj-soft); }
+.np-st.rej { color: var(--rj); font-weight: 600; }
+.np-st.ok { color: #12a37f; font-weight: 600; }
+.sb-stage-label.st-rej { color: var(--rj); }

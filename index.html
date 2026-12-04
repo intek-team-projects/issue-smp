@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- 사이드바: 펼침(로고·새 질문·검색·NNOTE·출장 수신 정보·질문 히스토리) / 접힘(아이콘 레일) -->
+<!-- 사이드바: 펼침(로고·새 질문·검색·NNOTE·출장 수신 정보·질문 히스토리·거절된 이슈) / 접힘(아이콘 레일) -->
 <aside id="sb" class="sb" aria-label="사이드바">
   <nav class="sb-rail" aria-label="사이드바 바로가기">
     <button type="button" class="sb-icon" data-rail="expand" title="사이드바 펼치기" aria-label="사이드바 펼치기">
@@ -37,6 +37,9 @@
     </button>
     <button type="button" class="sb-icon rail-qh" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+    </button>
+    <button type="button" class="sb-icon rail-rj" data-rail="rj" title="거절된 이슈" aria-label="거절된 이슈">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M6.5 17.5l11-11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
     </button>
     <button type="button" class="prof-ini rail-prof" id="railProf" data-rail="settings" title="설정" aria-label="사용자 설정"></button>
   </nav>
@@ -89,6 +92,15 @@
           <span class="sec-count" id="qhCount" aria-label="질문 수"></span>
         </button>
         <ul class="sb-list" id="qhList" aria-label="질문 히스토리"></ul>
+      </section>
+      <section class="sb-sec" id="secRj">
+        <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="rjList">
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          <span class="sec-ico"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M6.5 17.5l11-11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+          <span class="sec-txt"><span class="sec-name">거절된 이슈</span><span class="sec-desc">RAG에 넣지 않고 서버에만 저장한 이슈</span></span>
+          <span class="sec-count" id="rjCount" aria-label="거절된 이슈 수"></span>
+        </button>
+        <ul class="sb-list" id="rjList" aria-label="거절된 이슈"></ul>
       </section>
     </div>
 
@@ -243,6 +255,8 @@
     <textarea id="npResult" readonly placeholder="지라등록으로 연결된 Jira 이슈의 조치결과가 여기에 표시됩니다."></textarea>
   </div>
   <div class="np-foot np-final">
+    <span class="np-st" id="npFinalSt" role="status"></span>
+    <button type="button" class="btn danger" id="npReject">거절</button>
     <button type="button" class="btn primary" id="npFinal">RAG반영</button>
   </div>
 </aside>

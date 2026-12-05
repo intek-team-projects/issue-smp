@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- 사이드바: 펼침(로고·새 질문·검색·NNOTE·출장 수신 정보·질문 히스토리·거절된 이슈) / 접힘(아이콘 레일) -->
+<!-- 사이드바: 펼침(로고·새 질문·검색·RecOn·출장 수신 정보·질문 히스토리·거절된 이슈) / 접힘(아이콘 레일) -->
 <aside id="sb" class="sb" aria-label="사이드바">
   <nav class="sb-rail" aria-label="사이드바 바로가기">
     <button type="button" class="sb-icon" data-rail="expand" title="사이드바 펼치기" aria-label="사이드바 펼치기">
@@ -26,7 +26,7 @@
     <button type="button" class="sb-icon" data-rail="search" title="검색" aria-label="검색">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     </button>
-    <button type="button" class="sb-icon rail-nn" data-rail="nn" title="NNOTE 수신 정보" aria-label="NNOTE 수신 정보">
+    <button type="button" class="sb-icon rail-nn" data-rail="nn" title="RecOn 수신 정보" aria-label="RecOn 수신 정보">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadge"></span>
     </button>
@@ -68,11 +68,11 @@
         <button type="button" class="sb-sec-head" aria-expanded="true" aria-controls="nnList">
           <svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
           <span class="sec-ico"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg></span>
-          <span class="sec-txt"><span class="sec-name">NNOTE 수신 정보</span><span class="sec-desc">장비에서 받은 증상 메시지</span></span>
+          <span class="sec-txt"><span class="sec-name">RecOn 수신 정보</span><span class="sec-desc">장비에서 받은 증상 메시지</span></span>
           <span class="sb-badge" id="nnBadge" aria-label="읽지 않은 수신"></span>
-          <span class="sb-demo" id="nnDemo" title="NNOTE 연동 전 화면 확인용 합성 데이터입니다" hidden>데모</span>
+          <span class="sb-demo" id="nnDemo" title="RecOn 연동 전 화면 확인용 합성 데이터입니다" hidden>데모</span>
         </button>
-        <ul class="sb-list" id="nnList" aria-label="NNOTE 수신 정보"></ul>
+        <ul class="sb-list" id="nnList" aria-label="RecOn 수신 정보"></ul>
       </section>
       <!-- 출장 수신 정보: 당분간 쓰지 않아 숨김 -->
       <section class="sb-sec" id="secTr" hidden>
@@ -143,7 +143,7 @@
   </header>
 
   <main id="main">
-    <!-- 이 이슈(NNOTE 수신 항목)의 단계 스테퍼 — 표시 전용(눌러서 단계를 바꾸지 않는다) -->
+    <!-- 이 이슈(RecOn 수신 항목)의 단계 스테퍼 — 표시 전용(눌러서 단계를 바꾸지 않는다) -->
     <nav id="stepper" class="stepper" aria-label="이슈 처리 단계" hidden><ol id="stepperList"></ol></nav>
     <section id="welcome" class="welcome">
       <h1>무엇이든 물어보세요</h1>
@@ -171,7 +171,7 @@
 
     <section id="nnView" class="nn-view" aria-labelledby="nnDlgTitle" hidden>
       <div class="nv-top">
-        <span class="nv-kicker"><span class="sec-ico nv-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg></span>NNOTE 수신 정보</span>
+        <span class="nv-kicker"><span class="sec-ico nv-ico"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 13l2.5-7.5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 13h4.5l1.5 2.5h4l1.5-2.5H20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg></span>RecOn 수신 정보</span>
         <button type="button" class="btn nv-edit" id="nnEdit" title="내용 편집">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" fill="none"/></svg>편집
         </button>
@@ -188,7 +188,7 @@
       </dl>
       <div class="dlg-body" id="nnDlgBody" tabindex="0"></div>
       <div class="nv-editor" id="nnEditor" hidden>
-        <textarea class="rc-edit" id="nnEditText" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false"></textarea>
+        <textarea class="rc-edit" id="nnEditText" maxlength="10000" aria-label="RecOn 내용 편집" spellcheck="false"></textarea>
         <div class="nv-edit-bar">
           <span class="nv-edit-help">Ctrl+Enter 저장 · Esc 취소</span>
           <button type="button" class="btn" id="nnEditCancel">취소</button>
@@ -223,7 +223,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </button>
     </form>
-    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · NNOTE 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
+    <p class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · RecOn 수신 항목을 여기로 끌어 놓으면 질문에 추가됩니다 · 답변에 10초~2분이 걸립니다</p>
   </footer>
 </div>
 
@@ -237,7 +237,7 @@
     </button>
   </div>
   <label for="npText" class="sr-only">NOTE 내용</label>
-  <textarea id="npText" maxlength="10000" placeholder="이 현상에 대해 현장에서 한 조치, 확인한 내용, 대응 대책을 적어 주세요.&#10;&#10;NNOTE 수신 항목이나 답변 문장을 여기로 끌어 놓아 인용할 수 있습니다.&#10;토큰·비밀번호·고객 개인정보는 적지 마세요."></textarea>
+  <textarea id="npText" maxlength="10000" placeholder="이 현상에 대해 현장에서 한 조치, 확인한 내용, 대응 대책을 적어 주세요.&#10;&#10;RecOn 수신 항목이나 답변 문장을 여기로 끌어 놓아 인용할 수 있습니다.&#10;토큰·비밀번호·고객 개인정보는 적지 마세요."></textarea>
   <div class="np-meta" id="npMeta"></div>
   <details class="np-hist" id="npHist" hidden><summary>반영 이력</summary><ol id="npHistList"></ol></details>
   <div class="np-foot">

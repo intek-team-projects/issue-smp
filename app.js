@@ -131,7 +131,7 @@ const hit = (s) => s.toLowerCase().includes(term());
 const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 function makeTitle(text) {
   // 첫 질문 요약 — NNOTE 머리줄은 빼고 첫 내용 한 줄을 쓴다
-  const t = text.replace(/^\[NNOTE[^\]]*\]\s*/gm, "").replace(/\s+/g, " ").trim() || "NNOTE 수신 정보 질문";
+  const t = text.replace(/^\[(?:NNOTE|RecOn)[^\]]*\]\s*/gm, "").replace(/\s+/g, " ").trim() || "RecOn 수신 정보 질문";
   return t.length > 40 ? `${t.slice(0, 40)}…` : t;
 }
 function loadConvs() {
@@ -531,14 +531,14 @@ function addResultRef(type, id) {
 }
 
 function nnCard(it, id, r) {
-  if (!it) return { tag: "NNOTE", title: nn.status === "loading" ? "불러오는 중…" : `${id} (찾을 수 없음)`, meta: "", body: "" };
+  if (!it) return { tag: "RecOn", title: nn.status === "loading" ? "불러오는 중…" : `${id} (찾을 수 없음)`, meta: "", body: "" };
   const edited = r?.text != null && r.text !== nnBody(it);
   return {
-    tag: "NNOTE", title: it.title,
+    tag: "RecOn", title: it.title,
     meta: `${fmtFull(it.received_at)} · ${esc(it.source_device)}${it.model ? ` <span class="sb-tag">${esc(it.model)}</span>` : ""}` +
       `<span class="rc-edited"${edited ? "" : " hidden"}>편집됨 · <button type="button" class="link-btn" data-act="revert">원문으로 되돌리기</button></span>`,
     // 내용을 바로 고칠 수 있다(원문은 그대로 두고 이 이슈진행에만 저장 — 반영 시 고친 내용으로 필드를 확인)
-    body: `<textarea class="rc-edit" maxlength="10000" aria-label="NNOTE 내용 편집" spellcheck="false">${esc(r?.text ?? nnBody(it))}</textarea>`,
+    body: `<textarea class="rc-edit" maxlength="10000" aria-label="RecOn 내용 편집" spellcheck="false">${esc(r?.text ?? nnBody(it))}</textarea>`,
   };
 }
 
@@ -580,7 +580,7 @@ function renderResult(c) {
     <div class="rv-drop${refs.length ? "" : " empty"}"${c.nn_origin && refs.length ? " hidden" : ""}>
       <svg viewBox="0 0 24 24" width="${refs.length ? 18 : 28}" height="${refs.length ? 18 : 28}" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       <div><strong>${refs.length ? "더 끌어 놓기" : "왼쪽 기록을 여기로 끌어 놓으세요"}</strong>
-      ${refs.length ? "" : "<span>NNOTE 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '이슈진행에 추가'를 쓰세요.</span>"}</div>
+      ${refs.length ? "" : "<span>RecOn 수신 정보나 질문 히스토리 항목을 놓으면 내용이 펼쳐지고, 오른쪽 NOTE에 조치 내용을 적을 수 있습니다. 끌기가 어려우면 수신 팝업이나 히스토리 '…' 메뉴의 '이슈진행에 추가'를 쓰세요.</span>"}</div>
     </div>`;
   // 대화 카드의 질문·답변은 물어보기 화면과 같은 방식으로 그린다(정화된 마크다운)
   rvEl.querySelectorAll('.rc[data-type="qh"]').forEach((sec) => {
@@ -919,7 +919,7 @@ $("npFinal").onclick = () => {
   renderNnote();
   renderHistory();
   renderJiraResult(n);
-  toast("RAG반영을 했습니다 · NNOTE 단계: 완료");
+  toast("RAG반영을 했습니다 · RecOn 단계: 완료");
 };
 // 거절 — RAG(검색 DB)에는 넣지 않고 서버에 기록만 남긴다. 거절된 이슈는 사이드바 '거절된 이슈'에 모인다
 const REJECT_API = `${BASE}/rejections`;
@@ -1004,7 +1004,7 @@ $("npCommit").onclick = () => {
   const n = curNote() || {};
   $("commitText").textContent = `반영하면 확정 기록으로 남습니다(${n.version ? `v${n.version} → ` : ""}v${(n.version || 0) + 1}). ` +
     (n.version ? "이전 버전은 반영 이력에 보관됩니다. " : "") +
-    "반영 전에 AI가 NNOTE 수신 내용과 NOTE를 합쳐 이슈 등록 필드가 모두 채워지는지 확인합니다.";
+    "반영 전에 AI가 RecOn 수신 내용과 NOTE를 합쳐 이슈 등록 필드가 모두 채워지는지 확인합니다.";
   $("commitBy").value = ui.profileName || "";
   setBusy(commitDlg, "commitStatus", false, "");
   commitDlg.showModal();
@@ -1728,7 +1728,7 @@ function renderFeed(list, st, reload, emptyText) {
 }
 
 // 질문창에 들어가는 형식: [NNOTE · 장비명 · 수신시각] 머리줄 + 본문(머리줄은 근거 추적용). 출장 일지는 [출장 · 출장 제목 · 시각]
-const nnHeader = (it) => `[${isTr(it.id) ? "출장" : "NNOTE"} · ${it.source_device || (isTr(it.id) ? "출장 미상" : "장비 미상")} · ${fmtFull(it.received_at)}]`;
+const nnHeader = (it) => `[${isTr(it.id) ? "출장" : "RecOn"} · ${it.source_device || (isTr(it.id) ? "출장 미상" : "장비 미상")} · ${fmtFull(it.received_at)}]`;
 const nnText = (it) => `${nnHeader(it)}\n${nnBody(it)}`;
 const composerRefs = new Map();   // 질문창에 넣은 NNOTE 항목 ID → 머리줄(전송 시 남아 있으면 참조로 기록)
 let caret = null;                 // 질문창 마지막 커서 위치(없으면 끝에 넣는다)
@@ -1880,7 +1880,7 @@ function saveNnEdit() {
   $("nnDlgBody").textContent = nnBody(it);
   $("nnEdited").hidden = metaOf(id)[id]?.body == null;
   setNnEditing(false);
-  toast("NNOTE 내용을 저장했습니다");
+  toast("RecOn 내용을 저장했습니다");
   return true;
 }
 $("nnEditSave").onclick = saveNnEdit;

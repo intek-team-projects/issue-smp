@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   const body = typeof req.body === "string" ? safeJson(req.body) : req.body;
   const note = String(body?.note || "").trim();
   const nnote = Array.isArray(body?.nnote) ? body.nnote.slice(0, 20) : [];
-  if (!note && !nnote.length) { res.status(400).json({ error: "NOTE와 NNOTE 내용이 모두 비어 있습니다. NOTE를 적거나 NNOTE 수신 정보를 넣어 주세요" }); return; }
+  if (!note && !nnote.length) { res.status(400).json({ error: "NOTE와 RecOn 내용이 모두 비어 있습니다. NOTE를 적거나 RecOn 수신 정보를 넣어 주세요" }); return; }
   // 빠진 필드 팝업에서 사용자가 필드별로 직접 적은 추가 정보
   const extra = (Array.isArray(body?.extra) ? body.extra : []).slice(0, 30)
     .map((x) => ({ field: String(x?.field || "").slice(0, 60), value: String(x?.value || "").trim().slice(0, 2000) }))

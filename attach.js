@@ -27,6 +27,12 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const contentUrl = (id, download) => `${API}/${encodeURIComponent(id)}/content${download ? "?download=1" : ""}`;
   const extOf = (name) => (String(name).match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  // 영상 형식: kind 이름은 mp4 그대로지만 영상 전체를 받는다. avi·wmv는 저장만 되고 브라우저 재생은 안 된다
+  const VIDEO_EXT = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv"];
+  const VIDEO_ACCEPT = VIDEO_EXT.join(",") + ",video/*";
+  const VIDEO_LABEL = "mp4 · mov · webm · mkv · avi · wmv";
+  const isVideo = (name) => VIDEO_EXT.includes(extOf(name));
+  const NO_PLAY = [".avi", ".wmv"];
   const stem = (name) => String(name).replace(/\.[^.]+$/, "").toLowerCase();
   const stamp = (name) => (String(name).match(/(20\d{6})[_-]?(\d{6})/) || []).slice(1).join("");   // HoldLog_20260929_143405 → 20260929143405
 
@@ -256,9 +262,9 @@
             <span class="at-drop-txt"><strong>log 저장</strong><small>끌어 놓거나 눌러서 고르기<br>.log, .txt, .zip, .gz / ${mb("log")}MB까지</small></span>
           </label>
           <label class="at-drop" data-kind="mp4" tabindex="0">
-            <input type="file" multiple accept=".mp4,video/mp4" hidden>
+            <input type="file" multiple accept="${VIDEO_ACCEPT}" hidden>
             <span class="at-drop-ico">${ICON.mp4}</span>
-            <span class="at-drop-txt"><strong>mp4 저장</strong><small>영상이 없는 log에 짝지어 붙입니다<br>.mp4 / ${mb("mp4")}MB까지</small></span>
+            <span class="at-drop-txt"><strong>mp4 저장</strong><small>영상이 없는 log에 짝지어 붙입니다<br>${VIDEO_LABEL} / ${mb("mp4")}MB까지</small></span>
           </label>
         </div>
         ${cur.loading ? `<div class="at-state"><img src="${SPIN}" width="22" height="22" alt="">불러오는 중</div>`
@@ -326,7 +332,7 @@
       <div class="at-link" aria-hidden="true">${ICON.link}</div>
       ${mp4 ? vidCard(mp4) : job ? `<div class="at-vid">${progressBlock(job)}</div>`
       : `<label class="at-vid at-slot" data-log="${log.id}" tabindex="0" title="이 log에 맞는 mp4를 끌어 놓거나 눌러서 고르세요">
-           <input type="file" accept=".mp4,video/mp4" hidden>
+           <input type="file" accept="${VIDEO_ACCEPT}" hidden>
            ${ICON.up}<span><strong>mp4 붙이기</strong><small>끌어 놓거나 눌러서 고르기</small></span>
          </label>`}
     </li>`;
@@ -334,7 +340,7 @@
   function vidCard(v) {
     return `<div class="at-vid has-video">
       <div class="at-player">
-        <video data-id="${v.id}" src="${contentUrl(v.id)}" controls playsinline preload="metadata" title="두 번 누르면 전체 화면"></video>
+        <video data-id="${v.id}" data-ext="${extOf(v.name)}" src="${contentUrl(v.id)}" controls playsinline preload="metadata" title="두 번 누르면 전체 화면"></video>
       </div>
       <div class="at-vid-bar">
         <span class="at-file-ico sm">${ICON.mp4}</span>
@@ -369,7 +375,7 @@
     const id = v.dataset.id;
     const note = h(`<div class="at-novid">
       <strong>이 브라우저에서는 재생할 수 없는 영상입니다</strong>
-      <span>H.265(HEVC) 같은 형식은 크롬에서 안 열릴 수 있습니다. 내려받아서 보거나, H.264로 변환해 다시 올려 주세요.</span>
+      <span>${NO_PLAY.includes(v.dataset.ext) ? `${v.dataset.ext.slice(1).toUpperCase()} 파일은 브라우저가 재생하지 못합니다. 내려받아서 보거나, mp4로 변환해 다시 올려 주세요.` : "H.265(HEVC) 같은 형식은 크롬에서 안 열릴 수 있습니다. 내려받아서 보거나, H.264 mp4로 변환해 다시 올려 주세요."}</span>
       <a class="btn" href="${contentUrl(id, true)}">${ICON.down} 내려받기</a>
     </div>`);
     v.hidden = true;
@@ -478,8 +484,8 @@
     const files = [...e.dataTransfer.files];
     const slot = e.target.closest(".at-slot"), drop = e.target.closest(".at-drop");
     if (slot) {
-      const v = files.filter((f) => extOf(f.name) === ".mp4");
-      if (!v.length) { toast("이 칸에는 mp4만 놓을 수 있습니다"); return; }
+      const v = files.filter((f) => isVideo(f.name));
+      if (!v.length) { toast(`이 칸에는 영상(${VIDEO_LABEL})만 놓을 수 있습니다`); return; }
       if (v.length > 1) toast("log 하나에는 mp4 하나만 붙습니다. 첫 번째 파일만 올립니다");
       addMp4ToLog(v[0], slot.dataset.log);
     } else if (drop) addFiles(files, drop.dataset.kind);
@@ -489,8 +495,8 @@
   // 파일 검사(종류·크기) 후 올리기 — kind 가 null 이면 확장자로 나눈다
   function check(file, kind) {
     const ext = extOf(file.name);
-    const want = kind === "mp4" ? [".mp4"] : [".log", ".txt", ".zip", ".gz"];
-    if (!want.includes(ext)) return kind === "mp4" ? `${file.name}: mp4 파일이 아닙니다` : `${file.name}: log 칸에는 .log .txt .zip .gz만 올릴 수 있습니다`;
+    const want = kind === "mp4" ? VIDEO_EXT : [".log", ".txt", ".zip", ".gz"];
+    if (!want.includes(ext)) return kind === "mp4" ? `${file.name}: 영상 칸에는 ${VIDEO_LABEL}만 올릴 수 있습니다` : `${file.name}: log 칸에는 .log .txt .zip .gz만 올릴 수 있습니다`;
     if (!file.size) return `${file.name}: 빈 파일입니다`;
     if (file.size > cur.limits[kind]) return `${file.name}: ${kind}는 ${Math.round(cur.limits[kind] / 1024 / 1024)}MB까지 올릴 수 있습니다 (${fmtSize(file.size)})`;
     return "";
@@ -499,7 +505,7 @@
     if (!files.length) return;
     const logs = [], mp4s = [], bad = [];
     for (const f of files) {
-      const k = kind || (extOf(f.name) === ".mp4" ? "mp4" : "log");
+      const k = kind || (isVideo(f.name) ? "mp4" : "log");
       const err = check(f, k);
       if (err) bad.push(err); else (k === "mp4" ? mp4s : logs).push(f);
     }
@@ -605,7 +611,7 @@
           <a class="at-ibtn" href="${contentUrl(v.id, true)}" title="내려받기" aria-label="내려받기">${ICON.down}</a>
           <button type="button" class="at-ibtn" data-act="close" title="닫기 (Esc)" aria-label="닫기">${ICON.x}</button>
         </div>
-        <div class="ap-body"><video data-id="${v.id}" src="${contentUrl(v.id)}" controls playsinline autoplay preload="auto"></video></div>
+        <div class="ap-body"><video data-id="${v.id}" data-ext="${extOf(v.name)}" src="${contentUrl(v.id)}" controls playsinline autoplay preload="auto"></video></div>
         <div class="ap-foot">전체 화면: 두 번 누르기 또는 F 키 &nbsp;/&nbsp; 재생·멈춤: 스페이스 &nbsp;/&nbsp; 5초 이동: ← →</div>
       </div>`, "ap-dlg");
     const vid = d.querySelector("video");

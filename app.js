@@ -1060,7 +1060,8 @@ const NN_STAGE = {
 };
 const NN_STAGES = ["recv", "wait", "prog", "reg", "done"];
 // 단계와 단계마다 들어간 시각·바꾼 사람 — 스테퍼 표시용
-function nnStageInfo(it) {
+// 이 브라우저(localStorage·대화)에서 읽은 단계만 — 서버 저장분과의 합치기·서버로 올리기는 아래에서
+function nnLocalStages(it) {
   const m = metaOf(it.id)[it.id] || {};
   const linked = convs.filter((c) => c.nn_origin === it.id || (c.note?.nnote_ids || convNnoteIds(c)).includes(it.id));
   const origin = convs.find((c) => c.nn_origin === it.id);
@@ -1076,6 +1077,15 @@ function nnStageInfo(it) {
       at.reg = { at: n.jira.at || n.committed_at, by: n.committed_by || "", key: n.jira.key };
     if (n?.final_at && (!at.done || n.final_at > at.done.at)) at.done = { at: n.final_at, by: n.final_by || n.committed_by || "" };
     if (n?.rejected_at && (!at.done || n.rejected_at > at.done.at)) at.done = { at: n.rejected_at, by: n.rejected_by || "", rejected: true };
+  }
+  return at;
+}
+// 서버(RecOn)에 저장된 단계와 합쳐 단계별로 더 나중 시각을 쓴다 — 기기·브라우저가 달라도 같은 단계가 보이게
+function nnStageInfo(it) {
+  const at = nnLocalStages(it);
+  for (const k of ["prog", "reg", "done"]) {
+    const s = it.stage?.[k];
+    if (s?.at && (!at[k] || s.at > at[k].at)) at[k] = s;
   }
   // 마지막 단계는 RAG반영(완료) 또는 거절 중 더 나중 것
   const stage = at.done ? (at.done.rejected ? "rej" : "done") : at.reg ? "reg" : at.prog ? "prog" : at.wait ? "wait" : "recv";
@@ -1605,7 +1615,7 @@ function nnWho(it) {
 function normNn(x) {
   return { id: String(x.id), source_device: x.source_device || "", model: x.model || "", title: x.title || "(제목 없음)",
            body: x.body || "", received_at: +new Date(x.received_at), read_at: x.read_at || null,
-           used_in_conversation_id: x.used_in_conversation_id || null,
+           used_in_conversation_id: x.used_in_conversation_id || null, stage: x.stage || null,
            // 올린 사람 — X Notes 가 보내는 이름 필드(uploader 권장, 다른 이름도 받는다). 없으면 표시하지 않는다
            uploader: String(x.uploader || x.uploader_name || x.author || x.author_name || x.created_by || x.user_name || x.writer || "").trim().slice(0, 40) };
 }
@@ -1663,6 +1673,24 @@ function nnSetRead(it) {
   (isTr(it.id) ? trSource : nnSource).markRead(it.id);
 }
 
+// 이 브라우저에만 있거나 서버보다 나중인 단계를 RecOn 서버로 올린다(실패는 무시 — 다음 화면 갱신 때 다시 시도)
+const nnPushing = new Set();
+function nnSyncUp() {
+  if (!NNOTE_API) return;
+  for (const it of [...nn.items, ...tr.items]) {
+    const local = nnLocalStages(it);
+    for (const k of ["prog", "reg", "done"]) {
+      const s = local[k], tag = `${it.id}:${k}:${s?.at}`;
+      if (!s?.at || s.at <= (it.stage?.[k]?.at || 0) || nnPushing.has(tag)) continue;
+      nnPushing.add(tag);
+      const body = { stage: k === "done" && s.rejected ? "rej" : k, at: s.at, by: s.by || "", ...(s.key ? { key: s.key } : {}) };
+      fetch(`${NNOTE_API}/${isTr(it.id) ? "tripnote" : "nnote"}/${encodeURIComponent(it.id)}/stage`, {
+        method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => { if (r.ok) it.stage = { ...(it.stage || {}), [k]: s }; }).catch(() => {}).finally(() => nnPushing.delete(tag));
+    }
+  }
+}
+
 async function loadNnote() {
   nn = { status: "loading", items: [] };
   renderNnote();
@@ -1699,6 +1727,7 @@ function renderNnote() {
   $("railBadgeTr").textContent = unreadTr ? String(unreadTr) : "";
   renderFeed(nnList, nn, loadNnote, "아직 수신된 정보가 없습니다");
   renderFeed(trList, tr, loadTrip, "최근 일주일 출장 일지가 없습니다");
+  nnSyncUp();
 }
 function renderFeed(list, st, reload, emptyText) {
   if (st.status === "loading") { list.innerHTML = SKEL; return; }

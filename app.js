@@ -1332,8 +1332,15 @@ function startJira(convId) {
 function connectJira(convId, switchAccount) {
   const url = switchAccount ? `${JIRA_LOGIN}?switch=1` : JIRA_LOGIN;
   try { sessionStorage.setItem(JIRA_RETRY, convId || ""); } catch { /* 저장소를 못 써도 연결은 된다 */ }
-  // xnotes 화면 안에서는 Atlassian 로그인 화면이 열리지 않으므로 새 창으로 연다
-  if (window.top !== window) { window.open(url, "jira-login", "width=640,height=760"); return; }
+  // RecOn 화면 안(iframe)에서는 Atlassian 로그인 화면이 열리지 않는다. 팝업은 Atlassian 을 거치면 opener 가 끊기고
+  // 앱 WebView 는 팝업을 못 열어서, 최상위 창을 로그인으로 보냈다가 부모 화면(ret)으로 돌아오게 한다.
+  if (window.top !== window) {
+    const ok = ["https://recon.intekplus.dev", "https://xnotes.intekplus.dev"];
+    let ref = ""; try { ref = new URL(document.referrer).origin; } catch { /* 없음 */ }
+    const ret = (ok.includes(ref) ? ref : ok[0]) + "/worksops";
+    try { window.top.location.href = location.origin + url + (url.includes("?") ? "&" : "?") + "ret=" + encodeURIComponent(ret); return; }
+    catch { window.open(url, "jira-login", "width=640,height=760"); return; }
+  }
   location.href = url;
 }
 async function disconnectJira() {

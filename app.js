@@ -432,7 +432,8 @@ function setUrl(id, m = null, replace = false) {
 }
 
 // 이슈 단계 스테퍼(PRD 4장) — NNOTE 수신 항목을 열었거나, 그 항목에서 만든 이슈진행·물어보기 화면 맨 위에 둔다
-//   지난 단계: 초록(올리면 진입 시각·변경자) · 현재 단계: 진청 채움 + 경과 시간 · 다음 단계: 빈 원
+//   아이콘 모양은 모든 단계가 같고(원 + 가운데 점) 단계는 색으로 구분한다
+//   지난 단계: 단계 색 테두리·옅은 채움(올리면 진입 시각·변경자) · 현재 단계: 단계 색 채움 + 경과 시간 · 다음 단계: 회색 빈 원
 function stepperItem() {
   if (nnOpenId) return isTr(nnOpenId) ? null : nnGet(nnOpenId);
   const c = cur && getConv(cur);
@@ -451,12 +452,12 @@ function renderStepper() {
   const { stage, at } = nnStageInfo(it);
   const ci = NN_STAGES.indexOf(stage === "rej" ? "done" : stage);
   $("stepperList").innerHTML = NN_STAGES.map((k, i) => {
-    const S = NN_STAGE[k === "done" && stage === "rej" ? "rej" : k], a = at[k];
+    const sk = k === "done" && stage === "rej" ? "rej" : k, S = NN_STAGE[sk], a = at[k];
     const state = i < ci ? "past" : i === ci ? "current" : "next";
     const when = a?.at ? `${fmtFull(a.at)}${a.by ? ` · ${a.by}` : ""}${a.key ? ` · ${a.key}` : ""}` : "";
     const tip = state === "next" ? `${S.label} — 아직` : `${S.label} 진입 ${when}`;
-    return `<li class="st-step ${state}"${state === "current" ? ' aria-current="step"' : ""} title="${esc(tip)}">
-      <span class="st-circle" aria-hidden="true">${state === "past" ? "✓" : S.icon}</span>
+    return `<li class="st-step ${state} k-${sk}"${state === "current" ? ' aria-current="step"' : ""} title="${esc(tip)}">
+      <span class="st-circle" aria-hidden="true"><span class="st-dot"></span></span>
       <span class="st-label">${S.label}</span>
       <span class="st-sub">${state === "current" && a?.at ? elapsed(a.at) : state === "past" && a?.at ? fmtTime(a.at) : ""}</span>
       <span class="sr-only">${state === "past" ? "지난 단계" : state === "current" ? "현재 단계" : "다음 단계"}${when ? `, ${esc(when)}` : ""}</span>
@@ -1055,8 +1056,8 @@ const nnResultConv = (id) => convs.find((c) => c.nn_origin === id) || nnDoneConv
 //   → 진행(「이슈진행」·「물어보고 진행하기」를 누름) → 등록(지라등록됨) → 완료(RAG반영)
 //   그 항목에서 만든 이슈진행 또는 그 항목이 들어간 대화 중 가장 앞선 단계로 본다
 const NN_STAGE = {
-  recv: { label: "수신", icon: "📥" }, wait: { label: "대기", icon: "⏸️" }, prog: { label: "진행", icon: "🔧" },
-  reg: { label: "등록", icon: "📝" }, done: { label: "완료", icon: "✅" }, rej: { label: "거절", icon: "🚫" },
+  recv: { label: "수신" }, wait: { label: "대기" }, prog: { label: "진행" },
+  reg: { label: "등록" }, done: { label: "완료" }, rej: { label: "거절" },
 };
 const NN_STAGES = ["recv", "wait", "prog", "reg", "done"];
 // 단계와 단계마다 들어간 시각·바꾼 사람 — 스테퍼 표시용

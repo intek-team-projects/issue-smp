@@ -774,34 +774,47 @@ body.np-open .app { margin-right: var(--np-w); }
 }
 
 /* ───────── 이슈 단계 스테퍼(PRD 4장: 수신 → 대기 → 진행 → 등록 → 완료, 표시 전용) ───────── */
-:root { --st-cur: #1a5e80; --st-past: #12a37f; --st-past-soft: #e3f5ee; }
-@media (prefers-color-scheme: dark) { :root { --st-cur: #3a8fb8; --st-past: #2fbf8f; --st-past-soft: #10291f; } }
+/* 아이콘 모양은 모든 단계가 같다(원 + 가운데 점) — 단계는 색으로 구분(사이드바 단계 배지와 같은 색) */
+.st-step { --sc: var(--muted); }
+.st-step.k-recv { --sc: var(--nn); }
+.st-step.k-wait { --sc: #6b7484; }
+.st-step.k-prog { --sc: #d08400; }
+.st-step.k-reg  { --sc: #2f5fd0; }
+.st-step.k-done { --sc: var(--nn-done); }
+.st-step.k-rej  { --sc: var(--rj); }
+@media (prefers-color-scheme: dark) {
+  .st-step.k-wait { --sc: #a3abb8; } .st-step.k-prog { --sc: #ffc861; } .st-step.k-reg { --sc: #9dbcff; }
+}
 .stepper { padding: 20px 0 4px; }
 .stepper[hidden] { display: none; }
 .stepper ol { display: flex; margin: 0; padding: 0; list-style: none; }
 .st-step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; cursor: default; }
-/* 단계 사이 연결선 — 지난 단계까지는 초록 */
+/* 단계 사이 연결선 — 지나온 구간은 그 단계 색 */
 .st-step + .st-step::before {
   content: ""; position: absolute; top: 19px; right: calc(50% + 24px); left: calc(-50% + 24px); height: 2px; background: var(--line);
 }
-.st-step.past + .st-step::before, .st-step.past + .st-step.current::before { background: var(--st-past); }
+.st-step.past + .st-step::before { background: var(--sc); }
 .st-circle {
   display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid var(--line); background: var(--bg); color: var(--muted); font-size: 17px; line-height: 1;
+  border: 2px solid var(--line); background: var(--bg);
 }
-.st-step.past .st-circle { border-color: var(--st-past); background: var(--st-past-soft); color: var(--st-past); font-weight: 700; }
-.st-step.current .st-circle { border: 3px solid var(--st-cur); background: var(--st-cur); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--st-cur) 18%, transparent); }
+.st-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+.st-step.past .st-circle { border-color: var(--sc); background: color-mix(in srgb, var(--sc) 14%, var(--bg)); }
+.st-step.past .st-dot { background: var(--sc); }
+.st-step.current .st-circle { border: 3px solid var(--sc); background: var(--sc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sc) 20%, transparent); }
+.st-step.current .st-dot { background: var(--bg); }
 .st-label { font-size: 13px; font-weight: 600; color: var(--muted); }
-.st-step.past .st-label { color: var(--st-past); }
-.st-step.current .st-label { color: var(--st-cur); font-weight: 800; }
+.st-step.past .st-label { color: var(--sc); }
+.st-step.current .st-label { color: var(--sc); font-weight: 800; }
 .st-sub { min-height: 16px; font-size: 11.5px; color: var(--muted); }
-.st-step.current .st-sub { color: var(--st-cur); font-weight: 600; }
+.st-step.current .st-sub { color: var(--sc); font-weight: 600; }
 /* 767px 이하: 세로 스테퍼 */
 @media (max-width: 767px) {
   .stepper ol { flex-direction: column; gap: 14px; }
   .st-step { flex-direction: row; align-items: center; gap: 10px; text-align: left; }
   .st-step + .st-step::before { top: auto; bottom: calc(100% - 2px); left: 19px; right: auto; width: 2px; height: 16px; }
-  .st-circle { width: 34px; height: 34px; font-size: 15px; }
+  .st-circle { width: 34px; height: 34px; }
+  .st-dot { width: 10px; height: 10px; }
 }
 
 /* 거절된 이슈(회색 빨강) — RAG에 넣지 않고 서버에만 저장한 이슈 */

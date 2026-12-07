@@ -112,7 +112,7 @@
 
   /* ───────── 이슈 팝업: 제목을 누르면 RecOn 수신 정보 원문과 그 이슈의 로그 · 영상 칸을 띄운다 ───────── */
   // 수신 정보는 ARGO 화면(app.js)과 같은 곳에서 읽는다. ARGO에서 편집한 내용(이 브라우저에 저장)이 있으면 그걸 보여 준다
-  const NNOTE_API = "https://xnotes.intekplus.dev";
+  const NNOTE_API = "https://recon.intekplus.dev";
   let issues = null;   // Promise<Map<id, 항목>>
   const getIssues = () => fetch(`${NNOTE_API}/nnote`, { credentials: "include" })
     .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })

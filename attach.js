@@ -33,6 +33,12 @@
   const VIDEO_LABEL = "mp4 · mov · webm · mkv · avi · wmv";
   const isVideo = (name) => VIDEO_EXT.includes(extOf(name));
   const NO_PLAY = [".avi", ".wmv"];
+  // log 칸에는 글 log 말고 그림도 받는다(장비 화면 캡처 등). tif는 크롬이 못 그려서 내려받기로 안내
+  const IMG_EXT = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff"];
+  const LOG_EXT = [".log", ".txt", ".zip", ".gz", ...IMG_EXT];
+  const LOG_LABEL = ".log, .txt, .zip, .gz<br>그림 png, jpg, bmp, gif, webp, tif";
+  const isImage = (name) => IMG_EXT.includes(extOf(name));
+  const IMG_TYPE = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".bmp": "image/bmp", ".gif": "image/gif", ".webp": "image/webp" };
   const stem = (name) => String(name).replace(/\.[^.]+$/, "").toLowerCase();
   const stamp = (name) => (String(name).match(/(20\d{6})[_-]?(\d{6})/) || []).slice(1).join("");   // HoldLog_20260929_143405 → 20260929143405
 
@@ -73,6 +79,7 @@
   const ICON = {
     log: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3.5h8l4.5 4.5v12.5H6z M13.5 3.5V8.5h5M9 12.5h6M9 16h6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>',
     mp4: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3.5" y="5.5" width="13" height="13" rx="2.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M16.5 10l4-2.5v9l-4-2.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>',
+    img: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4.5 17.5l5-4.5 3.5 3 3-2.5 4 3.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>',
     up: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
     down: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
     trash: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
@@ -252,19 +259,19 @@
       <section class="at" aria-labelledby="atTitle">
         <div class="at-head">
           <h2 id="atTitle">로그 · 영상</h2>
-          ${count ? `<span class="at-count">log ${ps.length} · mp4 ${nVid}</span>` : ""}
+          ${count ? `<span class="at-count">log ${ps.length} · 동영상 ${nVid}</span>` : ""}
           <a class="at-all" href="videos.html">동영상 목록 <span aria-hidden="true">→</span></a>
         </div>
         <div class="at-drops">
           <label class="at-drop" data-kind="log" tabindex="0">
-            <input type="file" multiple accept=".log,.txt,.zip,.gz" hidden>
+            <input type="file" multiple accept="${LOG_EXT.join(",")}" hidden>
             <span class="at-drop-ico">${ICON.log}</span>
-            <span class="at-drop-txt"><strong>log 저장</strong><small>끌어 놓거나 눌러서 고르기<br>.log, .txt, .zip, .gz / ${mb("log")}MB까지</small></span>
+            <span class="at-drop-txt"><strong>log 저장</strong><small>끌어 놓거나 눌러서 고르기<br>${LOG_LABEL} / ${mb("log")}MB까지</small></span>
           </label>
           <label class="at-drop" data-kind="mp4" tabindex="0">
             <input type="file" multiple accept="${VIDEO_ACCEPT}" hidden>
             <span class="at-drop-ico">${ICON.mp4}</span>
-            <span class="at-drop-txt"><strong>mp4 저장</strong><small>영상이 없는 log에 짝지어 붙입니다<br>${VIDEO_LABEL} / ${mb("mp4")}MB까지</small></span>
+            <span class="at-drop-txt"><strong>동영상 저장</strong><small>영상이 없는 log에 짝지어 붙입니다<br>${VIDEO_LABEL} / ${mb("mp4")}MB까지</small></span>
           </label>
         </div>
         ${cur.loading ? `<div class="at-state"><img src="${SPIN}" width="22" height="22" alt="">불러오는 중</div>`
@@ -318,9 +325,9 @@
     const job = mp4JobFor(log.id);
     return `<li class="at-pair${mp4 ? " has-vid" : ""}" data-log="${log.id}">
       <div class="at-log">
-        <span class="at-file-ico">${ICON.log}</span>
+        <span class="at-file-ico${isImage(log.name) ? " img" : ""}">${isImage(log.name) ? ICON.img : ICON.log}</span>
         <div class="at-file-main">
-          <button type="button" class="at-name at-name-btn" data-act="view" data-id="${log.id}" title="${esc(log.name)} (눌러서 내용 보기)">${esc(log.name)}</button>
+          <button type="button" class="at-name at-name-btn" data-act="view" data-id="${log.id}" title="${esc(log.name)} (눌러서 ${isImage(log.name) ? "그림" : "내용"} 보기)">${esc(log.name)}</button>
           <div class="at-meta">${fmtSize(log.size)} · ${fmtWhen(log.created_at)}</div>
         </div>
         <div class="at-acts">
@@ -331,9 +338,9 @@
       </div>
       <div class="at-link" aria-hidden="true">${ICON.link}</div>
       ${mp4 ? vidCard(mp4) : job ? `<div class="at-vid">${progressBlock(job)}</div>`
-      : `<label class="at-vid at-slot" data-log="${log.id}" tabindex="0" title="이 log에 맞는 mp4를 끌어 놓거나 눌러서 고르세요">
+      : `<label class="at-vid at-slot" data-log="${log.id}" tabindex="0" title="이 log에 맞는 동영상을 끌어 놓거나 눌러서 고르세요">
            <input type="file" accept="${VIDEO_ACCEPT}" hidden>
-           ${ICON.up}<span><strong>mp4 붙이기</strong><small>끌어 놓거나 눌러서 고르기</small></span>
+           ${ICON.up}<span><strong>동영상 붙이기</strong><small>끌어 놓거나 눌러서 고르기</small></span>
          </label>`}
     </li>`;
   }
@@ -495,8 +502,8 @@
   // 파일 검사(종류·크기) 후 올리기 — kind 가 null 이면 확장자로 나눈다
   function check(file, kind) {
     const ext = extOf(file.name);
-    const want = kind === "mp4" ? VIDEO_EXT : [".log", ".txt", ".zip", ".gz"];
-    if (!want.includes(ext)) return kind === "mp4" ? `${file.name}: 영상 칸에는 ${VIDEO_LABEL}만 올릴 수 있습니다` : `${file.name}: log 칸에는 .log .txt .zip .gz만 올릴 수 있습니다`;
+    const want = kind === "mp4" ? VIDEO_EXT : LOG_EXT;
+    if (!want.includes(ext)) return kind === "mp4" ? `${file.name}: 동영상 칸에는 ${VIDEO_LABEL}만 올릴 수 있습니다` : `${file.name}: log 칸에는 .log .txt .zip .gz와 그림(png·jpg·bmp·gif·webp·tif)만 올릴 수 있습니다`;
     if (!file.size) return `${file.name}: 빈 파일입니다`;
     if (file.size > cur.limits[kind]) return `${file.name}: ${kind}는 ${Math.round(cur.limits[kind] / 1024 / 1024)}MB까지 올릴 수 있습니다 (${fmtSize(file.size)})`;
     return "";
@@ -635,7 +642,53 @@
   /* ───────── log 내용 보기 ───────── */
   const LH = 19;   // 줄 높이(px) — attach.css 의 .lv-row 와 같아야 한다
   const HOT = /\b(error|err|fail(ed|ure)?|alarm|exception|abort|timeout|ng)\b/i;
+  // 그림 보기: 서버는 내려받기(attachment)로만 주므로 받아서 blob으로 그린다. 누르면 맞춤 ↔ 원래 크기
+  async function viewImage(f) {
+    const d = dialog(`<div class="lv">
+        <div class="lv-head">
+          <span class="at-file-ico img">${ICON.img}</span>
+          <div class="ap-title"><strong title="${esc(f.name)}">${esc(f.name)}</strong><span>${f.size ? `${fmtSize(f.size)} · ` : ""}<span data-role="info">읽는 중</span></span></div>
+          <a class="at-ibtn" href="${contentUrl(f.id, true)}" title="내려받기" aria-label="내려받기">${ICON.down}</a>
+          <button type="button" class="at-ibtn" data-act="close" title="닫기 (Esc)" aria-label="닫기">${ICON.x}</button>
+        </div>
+        <div class="iv-scroll" tabindex="0">
+          <div class="lv-wait"><img src="${SPIN}" width="28" height="28" alt="">그림을 불러오는 중</div>
+        </div>
+      </div>`, "lv-dlg iv-dlg");
+    d.querySelector('[data-act="close"]').onclick = () => d.close();
+    const box = d.querySelector(".iv-scroll"), info = d.querySelector('[data-role="info"]');
+    const fail = (msg) => {
+      box.innerHTML = `<div class="lv-wait"><span>${esc(msg)}</span><a class="btn" href="${contentUrl(f.id, true)}">${ICON.down} 내려받기</a></div>`;
+      info.textContent = "미리 보기 없음";
+    };
+    const type = IMG_TYPE[extOf(f.name)];
+    if (!type) { fail("tif 그림은 브라우저가 보여 주지 못합니다. 내려받아서 보세요"); return; }
+    let url;
+    try {
+      const r = await fetch(contentUrl(f.id));
+      if (!r.ok) throw new Error(r.status === 404 ? "서버에서 파일을 찾지 못했습니다" : `그림을 불러오지 못했습니다(${r.status})`);
+      url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type }));
+    } catch (e) { fail(e.message === "Failed to fetch" ? "그림을 불러오지 못했습니다. 네트워크를 확인해 주세요" : e.message); return; }
+    d.addEventListener("close", () => URL.revokeObjectURL(url));
+    if (!d.open) return;
+    const img = new Image();
+    img.alt = f.name;
+    img.className = "iv-img";
+    img.onload = () => {
+      box.querySelector(".lv-wait")?.remove();
+      info.textContent = `${img.naturalWidth} × ${img.naturalHeight} · 눌러서 원래 크기`;
+    };
+    img.onerror = () => fail("그림 파일이 깨졌거나 브라우저가 읽지 못하는 형식입니다");
+    img.onclick = () => {
+      const big = box.classList.toggle("actual");
+      info.textContent = `${img.naturalWidth} × ${img.naturalHeight} · 눌러서 ${big ? "창에 맞추기" : "원래 크기"}`;
+    };
+    img.src = url;
+    box.appendChild(img);
+    box.focus();
+  }
   async function viewLog(f) {
+    if (isImage(f.name)) return viewImage(f);
     const d = dialog(`<div class="lv">
         <div class="lv-head">
           <span class="at-file-ico">${ICON.log}</span>

@@ -774,17 +774,13 @@ body.np-open .app { margin-right: var(--np-w); }
 }
 
 /* ───────── 이슈 단계 스테퍼(PRD 4장: 수신 → 대기 → 진행 → 등록 → 완료, 표시 전용) ───────── */
-/* 아이콘 모양은 모든 단계가 같다(원 + 가운데 점) — 단계는 색으로 구분(사이드바 단계 배지와 같은 색) */
+/* 아이콘 모양은 모든 단계가 같다(원 + 가운데 점) — 상태는 색으로 구분: 지난 단계 초록 · 현재 단계 주황 · 다음 단계 회색(거절은 빨강) */
+:root { --st-past: #12a37f; --st-cur: #d08400; }
+@media (prefers-color-scheme: dark) { :root { --st-past: #2fbf8f; --st-cur: #ffb02e; } }
 .st-step { --sc: var(--muted); }
-.st-step.k-recv { --sc: var(--nn); }
-.st-step.k-wait { --sc: #6b7484; }
-.st-step.k-prog { --sc: #d08400; }
-.st-step.k-reg  { --sc: #2f5fd0; }
-.st-step.k-done { --sc: var(--nn-done); }
-.st-step.k-rej  { --sc: var(--rj); }
-@media (prefers-color-scheme: dark) {
-  .st-step.k-wait { --sc: #a3abb8; } .st-step.k-prog { --sc: #ffc861; } .st-step.k-reg { --sc: #9dbcff; }
-}
+.st-step.past { --sc: var(--st-past); }
+.st-step.current { --sc: var(--st-cur); }
+.st-step.current.k-rej { --sc: var(--rj); }
 .stepper { padding: 20px 0 4px; }
 .stepper[hidden] { display: none; }
 .stepper ol { display: flex; margin: 0; padding: 0; list-style: none; }

@@ -432,8 +432,8 @@ function setUrl(id, m = null, replace = false) {
 }
 
 // 이슈 단계 스테퍼(PRD 4장) — NNOTE 수신 항목을 열었거나, 그 항목에서 만든 이슈진행·물어보기 화면 맨 위에 둔다
-//   아이콘 모양은 모든 단계가 같고(원 + 가운데 점) 단계는 색으로 구분한다
-//   지난 단계: 단계 색 테두리·옅은 채움(올리면 진입 시각·변경자) · 현재 단계: 단계 색 채움 + 경과 시간 · 다음 단계: 회색 빈 원
+//   아이콘 모양은 모든 단계가 같고(원 + 가운데 점) 상태는 색으로 구분한다
+//   지난 단계: 초록(올리면 진입 시각·변경자) · 현재 단계: 주황 채움 + 경과 시간(거절은 빨강) · 다음 단계: 회색 빈 원
 function stepperItem() {
   if (nnOpenId) return isTr(nnOpenId) ? null : nnGet(nnOpenId);
   const c = cur && getConv(cur);

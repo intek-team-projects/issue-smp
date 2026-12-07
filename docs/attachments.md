@@ -7,7 +7,7 @@ RecOn 수신 항목(이슈)마다 log와 mp4를 하나씩 짝지어 저장하고
 | 위치 | 파일 | 하는 일 |
 |---|---|---|
 | RecOn 수신 정보 상세 → 「로그 · 영상」 칸 | `attach.js`, `attach.css` | log 저장(그림 포함), 동영상 저장(짝 log 고르기), 칸 안 재생, 크게 보기(팝업), 전체 화면, log 내용 보기, 그림 보기, 내려받기, 삭제 |
-| 동영상 목록 | `videos.html`, `videos.js` | 모든 mp4 카드 목록. 누르면 전체 화면 재생, 짝 log 보기, 찾기, 정렬 |
+| 동영상 목록 | `videos.html`, `videos.js` | 모든 동영상 카드 목록. 누르면 전체 화면 재생, 짝 log 보기, 찾기, 정렬. 제목을 누르면 이슈 팝업(수신 정보 원문 + 그 이슈의 로그 · 영상 칸, 「ARGO에서 열기」) |
 | 연결 | `index.html`, `app.js` 1줄 | `openNnDlg()` 끝에서 `Attach.open(id, title)` 호출 |
 | 보안 정책 | `vercel.json` | `media-src https://issue.intekplus.dev` 추가(영상 재생) |
 

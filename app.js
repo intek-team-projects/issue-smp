@@ -2133,7 +2133,16 @@ renderProfile();
 const start = urlState();
 if (start.id && getConv(start.id)) openConv(start.id, { push: false, m: start.m, force: true });
 else { if (start.id) setUrl(null, null, true); renderMain(); }
-loadNnote();
+const startNn = new URLSearchParams(location.search).get("nn");
+if (startNn) {
+  const p = new URLSearchParams(location.search);
+  p.delete("nn");
+  history.replaceState(null, "", location.pathname + (p.toString() ? `?${p}` : ""));
+}
+loadNnote().then(() => {   // 동영상 목록의 「ARGO에서 열기」: ./?nn=항목ID
+  if (!startNn) return;
+  if (nnGet(startNn)) openNnDlg(startNn); else toast("이 수신 정보를 목록에서 찾지 못했습니다");
+});
 if (JIRA_BACK && !(window.opener && window.opener !== window)) afterJiraBack(JIRA_BACK); else loadJiraUser();
 // loadTrip();   // 출장 수신 정보: 당분간 쓰지 않음(index.html 의 secTr·rail-tr 도 hidden)
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에

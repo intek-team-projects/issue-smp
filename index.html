@@ -12,6 +12,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="attach.css">
 </head>
 <body>
 <!-- 사이드바: 펼침(로고·새 질문·검색·RecOn·출장 수신 정보·질문 히스토리·거절된 이슈) / 접힘(아이콘 레일) -->
@@ -35,6 +36,9 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h13A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M4 12.5h16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
       <span class="rail-badge" id="railBadgeTr"></span>
     </button>
+    <a class="sb-icon rail-vid" href="videos.html" title="동영상 목록" aria-label="동영상 목록">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5.5" width="13" height="13" rx="2.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M16.5 10l4-2.5v9l-4-2.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+    </a>
     <button type="button" class="sb-icon rail-qh" data-rail="qh" title="질문 히스토리" aria-label="질문 히스토리">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-9l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
     </button>
@@ -58,6 +62,10 @@
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
       <span>새 질문</span>
     </button>
+    <a class="sb-link" href="videos.html">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="5.5" width="13" height="13" rx="2.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M16.5 10l4-2.5v9l-4-2.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/></svg>
+      <span>동영상 목록</span>
+    </a>
     <div class="sb-search">
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="sbSearch" type="search" placeholder="수신 정보·질문 검색" aria-label="수신 정보·질문 검색" autocomplete="off">
@@ -208,6 +216,8 @@
           <strong>물어보고 진행하기</strong><span id="nnDlgInsertSub"></span>
         </button>
       </div>
+      <!-- 로그 · 영상: 이 수신 항목에 log와 mp4를 1:1 로 짝지어 올린다(attach.js) -->
+      <div id="attachBox"></div>
     </section>
     <section id="resultView" class="result-view" hidden></section>
 
@@ -324,5 +334,6 @@
 </dialog>
 
 <script src="app.js"></script>
+<script src="attach.js"></script>
 </body>
 </html>

@@ -1,0 +1,210 @@
+/* 로그 · 영상 첨부(attach.js) + 동영상 목록(videos.html) — 색은 style.css 의 변수를 그대로 쓴다 */
+:root { --vid: #7c4dff; --vid-soft: #f1ecff; --hot: #d93a3a; --hot-soft: #fdecec; }
+@media (prefers-color-scheme: dark) { :root { --vid: #a98bff; --vid-soft: #221a3a; --hot: #ff7b7b; --hot-soft: #3a1c1c; } }
+
+/* ── 칸 전체 ── */
+.at { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); transition: border-color .15s, box-shadow .15s; }
+.at.is-dragging { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0 4px var(--accent-soft); }
+.at-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.at-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.at-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.at-all { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--fg-2); font-size: 13px; font-weight: 600; text-decoration: none; }
+.at-all:hover { background: var(--surface); color: var(--fg); }
+
+/* ── log 저장 · mp4 저장 칸 ── */
+.at-drops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.at-drop { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
+.at-drop:hover, .at-drop:focus-visible, .at-drop.is-over { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.at-drop.is-over { transform: scale(1.01); }
+.at-drop.is-hint { animation: at-hint .5s ease 2; border-color: var(--accent); }
+@keyframes at-hint { 50% { transform: translateX(4px); } }
+.at-drop-ico { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--bg); color: var(--nn); box-shadow: inset 0 0 0 1px var(--line); }
+.at-drop[data-kind="mp4"] .at-drop-ico { color: var(--vid); }
+.at-drop-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.at-drop-txt strong { font-size: 14.5px; font-weight: 700; }
+.at-drop-txt small { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+.at-state { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 22px 0 8px; color: var(--muted); font-size: 13.5px; }
+.at-err { color: var(--danger); }
+.at-empty { margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--surface); color: var(--fg-2); font-size: 13px; line-height: 1.6; text-align: center; }
+
+/* ── 짝 목록: 왼쪽 log · 가운데 연결 표시 · 오른쪽 mp4 ── */
+.at-pairs { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.at-pair { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1.25fr); align-items: stretch; gap: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.at-pair.is-up { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 28px; }
+.at-log { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; }
+.at-link { display: grid; place-items: center; color: var(--muted); }
+.at-pair.has-vid .at-link { color: var(--vid); }
+.at-file-ico { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; background: var(--nn-soft); color: var(--nn); }
+.at-vid .at-file-ico, .ap .at-file-ico { background: var(--vid-soft); color: var(--vid); }
+.at-file-ico.sm { width: 28px; height: 28px; border-radius: 8px; }
+.at-file-ico.sm svg { width: 16px; height: 16px; }
+.at-file-main { flex: 1; min-width: 0; }
+.at-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.at-name-btn { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.at-name-btn:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.at-meta { margin-top: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.at-acts { display: flex; gap: 2px; flex: none; }
+.at-ibtn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg-2); cursor: pointer; text-decoration: none; font-size: 14px; }
+.at-ibtn:hover { background: var(--surface-2); color: var(--fg); }
+.at-ibtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.at-ibtn.danger:hover { background: var(--hot-soft); color: var(--hot); }
+
+/* mp4 칸: 빈 칸(붙이기) · 올리는 중 · 영상 */
+.at-vid { min-width: 0; border-radius: 10px; }
+.at-slot { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 10px 12px; border: 1.5px dashed var(--line); color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.at-slot span { display: flex; flex-direction: column; gap: 1px; }
+.at-slot strong { font-size: 13.5px; color: var(--fg-2); }
+.at-slot small { font-size: 11.5px; }
+.at-slot:hover, .at-slot:focus-visible, .at-slot.is-over { border-color: var(--vid); background: var(--vid-soft); color: var(--vid); outline: none; }
+.at-slot:hover strong, .at-slot.is-over strong { color: var(--vid); }
+.at-vid-wait { display: grid; place-items: center; min-height: 64px; padding: 10px; border: 1.5px dashed var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+.at-vid.has-video { display: flex; flex-direction: column; gap: 6px; background: var(--surface); padding: 6px; }
+.at-player { position: relative; overflow: hidden; border-radius: 8px; background: #000; aspect-ratio: 16 / 9; }
+.at-player video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.at-vid-bar { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; }
+
+.at-novid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px; color: #e8e8ea; text-align: center; font-size: 12.5px; line-height: 1.5; }
+.at-novid strong { font-size: 13.5px; }
+.at-novid span { color: #b8bac0; max-width: 34em; }
+.at-novid .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; height: 32px; text-decoration: none; }
+.ap-body .at-novid, .vl-thumb .at-novid { position: static; min-height: 240px; }
+
+/* 올리는 중 */
+.at-prog { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 4px; }
+.at-vid .at-prog { padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.at-prog-main { flex: 1; min-width: 0; }
+.at-bar { height: 6px; margin-top: 6px; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+.at-bar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s ease; }
+.at-prog.is-err .at-file-ico { background: var(--hot-soft); color: var(--hot); }
+.at-prog .btn { height: 32px; flex: none; }
+
+/* ── 대화 상자 ── */
+.at-dlg { width: min(460px, calc(100vw - 32px)); }
+.at-dlg-body { margin: 0; padding: 4px 20px 0; color: var(--fg-2); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.btn.danger-fill { border-color: var(--hot); background: var(--hot); color: #fff; }
+.btn.danger-fill:hover { opacity: .9; }
+.at-pick-list { list-style: none; margin: 12px 0 0; padding: 0 20px; display: flex; flex-direction: column; gap: 8px; }
+.at-pick-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.at-pick-file { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--vid); font-size: 13px; }
+.at-pick-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.at-pick-file svg { flex: none; width: 16px; height: 16px; }
+.at-pick-arrow { color: var(--muted); }
+.at-pick-list select { width: 100%; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.at-pick-err { min-height: 18px; margin: 8px 20px 0; color: var(--hot); font-size: 12.5px; }
+
+/* 영상 크게 보기 */
+.ap-dlg { width: min(1180px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: hidden; background: #0c0d10; color: #eceef2; border: 0; }
+.ap-dlg::backdrop { background: rgba(8, 9, 12, .78); }
+.ap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.ap-head, .lv-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 10px 16px; }
+.ap-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ap-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 700; }
+.ap-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: .7; }
+.ap .at-ibtn { color: #c9ccd3; }
+.ap .at-ibtn:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.ap-body { flex: 1; min-height: 0; display: grid; place-items: center; background: #000; }
+.ap-body video { display: block; width: 100%; max-height: calc(100vh - 140px); background: #000; }
+.ap-foot { padding: 8px 16px; font-size: 11.5px; color: #8d919b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* log 내용 보기 */
+.lv-dlg { width: min(1280px, calc(100vw - 32px)); max-width: none; height: min(860px, calc(100vh - 32px)); padding: 0; overflow: hidden; }
+.lv { display: flex; flex-direction: column; height: 100%; }
+.lv-head { border-bottom: 1px solid var(--line); }
+.lv-head .ap-title span { opacity: 1; color: var(--muted); }
+.lv-tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.lv-search { flex: 1; display: flex; align-items: center; gap: 2px; max-width: 520px; height: 34px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.lv-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lv-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; }
+.lv-hits { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 4px; }
+.lv-search .at-ibtn { width: 28px; height: 28px; }
+.lv-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--hot) 35%, var(--line)); border-radius: 99px; background: var(--hot-soft); color: var(--hot); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.lv-chip:disabled { opacity: .45; cursor: default; }
+.lv-main { flex: 1; min-height: 0; display: flex; }
+.lv-toc { width: 200px; flex: none; overflow: auto; padding: 8px 6px; border-right: 1px solid var(--line); background: var(--surface); }
+.lv-toc-h { padding: 4px 8px 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.lv-toc button { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: var(--fg-2); font: inherit; font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.lv-toc button:hover { background: var(--surface-2); color: var(--fg); }
+.lv-toc button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.lv-scroll { position: relative; flex: 1; min-width: 0; overflow: auto; outline: none; background: var(--bg); }
+.lv-inner { position: relative; min-width: 100%; }
+.lv-rows { position: absolute; inset: 0; }
+.lv-row { position: absolute; left: 0; right: 0; height: 19px; line-height: 19px; padding-right: 16px; white-space: pre;
+  font: 12px/19px ui-monospace, "Cascadia Mono", Consolas, "D2Coding", monospace; color: var(--fg); }
+.lv-no { display: inline-block; width: calc(var(--gut, 5ch) + 16px); padding-right: 12px; margin-right: 10px; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--line); position: sticky; left: 0; background: var(--bg); }
+.lv-row.hot { background: var(--hot-soft); color: var(--hot); }
+.lv-row.hot .lv-no { background: var(--hot-soft); }
+.lv-row.sep { color: var(--muted); }
+.lv-row.cur { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-soft); }
+.lv-row.cur .lv-no { background: var(--accent-soft); }
+.lv-row mark { background: #ffd84d; color: #111; border-radius: 2px; }
+.lv-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 13.5px; }
+.lv-wait .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; height: 34px; }
+
+/* 사이드바의 동영상 목록 바로가기 */
+.sb-link { display: flex; align-items: center; gap: 10px; height: 38px; margin: 2px 0 0; padding: 0 12px; border-radius: 10px; color: var(--fg-2); font-size: 14px; font-weight: 600; text-decoration: none; }
+.sb-link:hover { background: var(--surface-2); color: var(--fg); }
+.sb-link svg { color: var(--vid); }
+a.sb-icon { display: inline-grid; place-items: center; color: inherit; }
+
+/* 좁은 화면: 짝을 위아래로 */
+@media (max-width: 720px) {
+  .at-drops { grid-template-columns: 1fr; }
+  .at-pair, .at-pair.is-up { grid-template-columns: 1fr; gap: 6px; }
+  .at-link { transform: rotate(90deg); height: 18px; }
+  .lv-toc { display: none; }
+  .ap-foot { display: none; }
+}
+
+/* ── 동영상 목록 페이지(videos.html) ── */
+.vl { max-width: 1240px; margin: 0 auto; padding: 0 24px 64px; }
+.vl-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 16px 0 14px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.vl-back { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--fg-2); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.vl-back:hover { background: var(--surface); color: var(--fg); }
+.vl-top h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.vl-total { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vl-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.vl-search { display: flex; align-items: center; gap: 6px; width: min(320px, 40vw); height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); }
+.vl-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.vl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; }
+.vl-sort { height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.vl-grid { max-width: none; width: auto; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 4px; }
+.vl-group { grid-column: 1 / -1; margin: 14px 0 -4px; font-size: 13.5px; font-weight: 700; color: var(--fg-2); }
+.vl-group small { margin-left: 6px; font-weight: 500; color: var(--muted); }
+.vl-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); transition: box-shadow .15s, transform .15s, border-color .15s; }
+.vl-card:hover { box-shadow: var(--shadow); transform: translateY(-2px); border-color: color-mix(in srgb, var(--vid) 40%, var(--line)); }
+.vl-thumb { position: relative; display: block; width: 100%; padding: 0; border: 0; aspect-ratio: 16 / 9; background: #0c0d10; cursor: pointer; overflow: hidden; }
+.vl-thumb video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.vl-thumb video.ready { opacity: 1; }
+.vl-thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .55), transparent 45%); }
+.vl-play { position: absolute; left: 50%; top: 50%; z-index: 1; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #111; box-shadow: 0 4px 18px rgba(0, 0, 0, .35); transition: transform .15s; }
+.vl-play svg { margin-left: 3px; }
+.vl-thumb:hover .vl-play, .vl-thumb:focus-visible .vl-play { transform: scale(1.1); }
+.vl-thumb:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.vl-dur { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 2px 6px; border-radius: 5px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vl-dur:empty { display: none; }
+.vl-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 12px; }
+.vl-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; font-weight: 700; line-height: 1.45; }
+.vl-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--fg-2); }
+.vl-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.vl-foot .at-meta { flex: 1; margin: 0; }
+.vl-log { display: inline-flex; align-items: center; gap: 5px; max-width: 60%; height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); color: var(--nn); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.vl-log span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-log svg { flex: none; width: 14px; height: 14px; }
+.vl-log:hover { border-color: var(--nn); background: var(--nn-soft); }
+.vl-empty { grid-column: 1 / -1; padding: 64px 16px; text-align: center; color: var(--fg-2); font-size: 14px; line-height: 1.7; }
+.vl-empty strong { display: block; margin-bottom: 4px; font-size: 16px; color: var(--fg); }
+.vl-skel { aspect-ratio: 16 / 12; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%); background-size: 200% 100%; animation: vl-skel 1.2s linear infinite; }
+@keyframes vl-skel { to { background-position: -200% 0; } }
+@media (max-width: 720px) {
+  .vl { padding: 0 14px 48px; }
+  .vl-top { flex-wrap: wrap; }
+  .vl-tools { width: 100%; margin: 0; }
+  .vl-search { flex: 1; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .at *, .vl * { transition: none !important; animation: none !important; } }
+
+/* 긴 파일 이름(HoldLog_20260929_143405M.log 같은 것)은 두 줄까지 보여 준다 */
+.at-pair .at-name, .at-pair .at-name-btn { white-space: normal; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.vl-foot .at-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vl-log { max-width: 55%; flex: none; }

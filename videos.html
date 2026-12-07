@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>동영상 목록 · ARGO</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/spinner.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="attach.css">
+</head>
+<body class="vl-page">
+<!-- 동영상 목록: RecOn 수신 항목마다 log에 짝지어 올린 mp4 전부. 누르면 전체 화면으로 재생한다. -->
+<div class="vl">
+  <header class="vl-top">
+    <a class="vl-back" href="./" title="ARGO로 돌아가기">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>ARGO
+    </a>
+    <h1>동영상 목록</h1>
+    <span class="vl-total" id="vlTotal"></span>
+    <div class="vl-tools">
+      <label class="vl-search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="search" id="vlQ" placeholder="이슈 제목 · 파일 이름 찾기" aria-label="동영상 찾기" autocomplete="off">
+      </label>
+      <select id="vlSort" class="vl-sort" aria-label="정렬">
+        <option value="new">최신순</option>
+        <option value="issue">이슈별</option>
+        <option value="name">이름순</option>
+      </select>
+    </div>
+  </header>
+  <main class="vl-grid" id="vlGrid" aria-live="polite" aria-label="동영상">
+    <div class="vl-skel"></div><div class="vl-skel"></div><div class="vl-skel"></div><div class="vl-skel"></div>
+  </main>
+</div>
+<script src="attach.js"></script>
+<script src="videos.js"></script>
+</body>
+</html>

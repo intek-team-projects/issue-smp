@@ -1792,6 +1792,7 @@ function openNnDlg(id) {
   nnSetRead(it);
   renderNnote();
   renderMain();
+  window.Attach?.open(id, it.title);   // 로그 · 영상 칸(attach.js)
   closeOverlay();
   $("nnDlgResult").focus({ preventScroll: true });
 }

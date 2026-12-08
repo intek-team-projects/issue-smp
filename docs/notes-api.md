@@ -72,3 +72,15 @@ NOTE 패널 맨 아래 `RAG반영` 옆 `거절`을 누르면(언제나 누를 �
 
 - 임베딩·벡터 DB 쓰기를 **하지 않는다**. 단순 저장(파일·DB 테이블)만 한다.
 - `/notes` 와 같이 마스킹·요청 크기 제한·IP별 빈도 제한을 둔다.
+
+---
+
+# RecOn 수신 정보 삭제 API (서버 구현 요청)
+
+RecOn 수신 정보 항목을 눌러 연 옆 창 오른쪽 위 `삭제`를 누르면, 확인 대화상자를 거쳐 아래 요청을 보낸다.
+
+`DELETE https://recon.intekplus.dev/nnote/{id}` · 쿠키 인증(`credentials: include`)
+
+- 성공: `2xx` — 서버 목록(`GET /nnote`)과 스트림에서 그 항목을 뺀다.
+- 지금 서버 CORS 는 `GET, PATCH, OPTIONS` 만 허용해 요청이 막힌다. 그동안 화면은 그 항목을 **이 브라우저에서만** 숨긴다(`issue-rag-nnote-v1` 의 `deleted_at`). 다른 PC·앱에는 계속 보인다.
+- 서버 준비 시: `access-control-allow-methods` 에 `DELETE` 추가, 삭제는 소프트 삭제(기록 보존) 권장, 남용 방지를 위해 인증된 사용자만 허용.

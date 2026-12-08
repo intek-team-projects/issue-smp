@@ -692,6 +692,8 @@ body.np-open .app { margin-right: var(--np-w); }
 /* NNOTE 옆 창 — 편집 */
 .nv-edit { display: inline-flex; align-items: center; gap: 5px; }
 .nv-edit:disabled { opacity: .45; cursor: default; }
+.nv-del { color: var(--danger); }
+.nv-del:hover { border-color: var(--danger); }
 .nv-editor { display: flex; flex-direction: column; gap: 8px; }
 .nv-editor .rc-edit { min-height: 160px; }
 .nv-edit-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }

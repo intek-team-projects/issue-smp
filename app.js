@@ -1640,6 +1640,14 @@ const nnSource = {
   markRead(id) {
     if (NNOTE_API) fetch(`${NNOTE_API}/nnote/${encodeURIComponent(id)}/read`, { method: "PATCH", credentials: "include" }).catch(() => {});
   },
+  // RecOn 서버에서 지운다 — 서버가 DELETE 를 아직 받지 않으면(CORS·404/405) false, 화면은 이 브라우저에서만 숨긴다
+  async remove(id) {
+    if (!NNOTE_API) return false;
+    try {
+      const r = await fetch(`${NNOTE_API}/nnote/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include" });
+      return r.ok;
+    } catch { return false; }
+  },
   subscribe(onItem) {
     if (!NNOTE_API || !("EventSource" in window)) return;
     const es = new EventSource(`${NNOTE_API}/nnote/stream`, { withCredentials: true });
@@ -1703,7 +1711,7 @@ async function loadNnote() {
   nn = { status: "loading", items: [] };
   renderNnote();
   try {
-    const items = await nnSource.list();
+    const items = (await nnSource.list()).filter((it) => !nnMeta[it.id]?.deleted_at);
     nn = { status: "ok", items: items.sort((a, b) => b.received_at - a.received_at) };
     if (cur && mode === "result") renderResult(getConv(cur));
   } catch {
@@ -1809,6 +1817,7 @@ function openNnDlg(id) {
   setNnEditing(false);
   $("nnEdited").hidden = metaOf(id)[id]?.body == null;
   $("nnDlgCopy").textContent = "복사";
+  $("nnDelete").hidden = isTr(id);
   // 열린 대화가 있으면 그 대화에, 없으면 새로 만든다
   const c = cur && getConv(cur);
   const rc = nnResultConv(id);
@@ -1936,6 +1945,24 @@ $("nnEditRevert").onclick = () => {
   $("nnDlgBody").textContent = it.body;
   $("nnEdited").hidden = true;
   setNnEditing(false);
+};
+// 옆 창 '삭제' — 목록에서 지운다. RecOn 서버가 삭제를 받으면 서버에서도 지우고, 아니면 이 브라우저에서만 숨긴다
+$("nnDelete").onclick = async () => {
+  const id = nnOpenId, it = nnGet(id);
+  if (!it || isTr(id)) return;
+  if (!confirm(`'${it.title}' 수신 정보를 삭제할까요?
+목록에서 사라지며 되돌릴 수 없습니다.`)) return;
+  $("nnDelete").disabled = true;
+  const onServer = await nnSource.remove(id);
+  $("nnDelete").disabled = false;
+  nnMark(id, { deleted_at: Date.now() });   // 서버가 다시 보내도 이 브라우저에는 나오지 않게
+  nn.items = nn.items.filter((x) => x.id !== id);
+  setNnEditing(false);
+  nnOpenId = null;
+  window.Attach?.close?.();
+  renderNnote();
+  renderMain();
+  toast(onServer ? "수신 정보를 삭제했습니다" : "이 브라우저 목록에서 삭제했습니다 · RecOn 서버 삭제는 서버 준비 후 반영");
 };
 $("nnDlgCopy").onclick = async () => {
   const it = nnGet(nnOpenId);
@@ -2184,7 +2211,7 @@ loadNnote().then(() => {   // 동영상 목록의 「ARGO에서 열기」: ./?nn
 if (JIRA_BACK && !(window.opener && window.opener !== window)) afterJiraBack(JIRA_BACK); else loadJiraUser();
 // loadTrip();   // 출장 수신 정보: 당분간 쓰지 않음(index.html 의 secTr·rail-tr 도 hidden)
 nnSource.subscribe((it) => {   // NN-08: 새 수신을 새로고침 없이 맨 위에
-  if (nn.items.some((x) => x.id === it.id)) return;
+  if (nn.items.some((x) => x.id === it.id) || nnMeta[it.id]?.deleted_at) return;
   nn.items.unshift(it);
   renderNnote();
 });

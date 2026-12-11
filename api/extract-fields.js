@@ -27,7 +27,7 @@ export const FIELDS = [
 
 const Schema = z.object(Object.fromEntries(FIELDS.map(([k]) => [k, z.string()])));
 
-const SYSTEM = `You fill in an issue-registration form for SMT AOI inspection equipment software issues.
+const SYSTEM = `You fill in an issue-registration form for semiconductor machine-vision inspection equipment software issues.
 You receive these sources: NNOTE messages (symptom reports sent from equipment/field) and the engineer's NOTE (what was done on site).
 For each form field, write the value only if the sources actually state it or it follows directly from what they state. Never invent values.
 If a field is not supported by the sources, return an empty string "" for it — an empty field is the correct answer, not a failure.
